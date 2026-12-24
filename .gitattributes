@@ -1,0 +1,8 @@
+# Keep binaries byte-exact (no line-ending conversion)
+* -text
+
+# Large assets stored in Git LFS
+Content/Assets/structure/Wall_Paint_2x2_M_00/sj0ideqc_8K_Normal.uasset filter=lfs diff=lfs merge=lfs -text
+Content/Assets/structure/Wall_Paint_2x2_M_02/sj0jecrc_8K_Normal.uasset filter=lfs diff=lfs merge=lfs -text
+Content/Assets/structure/Wall_Paint_2x2_M_00/sj0ideqc_8K_Roughness.uasset filter=lfs diff=lfs merge=lfs -text
+Content/Assets/structure/Wall_Paint_2x2_M_02/sj0jecrc_8K_Roughness.uasset filter=lfs diff=lfs merge=lfs -text
