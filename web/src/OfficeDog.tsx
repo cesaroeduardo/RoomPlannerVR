@@ -43,7 +43,7 @@ function Skin({sections,position=[0,0,0],head=false,color=fawn,seed=3,flex}:{sec
  useFrame(()=>{if(!flex||Math.abs(flex.current-last.current)<.007)return;last.current=flex.current;const p=geometry.attributes.position;for(let i=0;i<p.count;i++){const j=i*3,q=blendCurl(initial[j],initial[j+2],flex.current);p.setXYZ(i,q.x,initial[j+1],q.z)}p.needsUpdate=true;geometry.computeVertexNormals();geometry.computeBoundingSphere()})
  return <mesh ref={mesh} position={position} geometry={geometry} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.82}/></mesh>
 }
-const torso:Section[]=[[-.272,.155,.006,.006],[-.238,.155,.054,.062],[-.184,.163,.079,.079],[-.09,.163,.085,.080],[.027,.166,.082,.074],[.128,.174,.087,.094],[.194,.193,.071,.083],[.238,.216,.057,.062],[.273,.246,.033,.035],[.281,.247,.003,.003]]
+const torso:Section[]=[[-.272,.155,.006,.006],[-.238,.150,.045,.052],[-.184,.154,.060,.064],[-.09,.155,.070,.063],[.027,.166,.077,.071],[.128,.174,.087,.094],[.194,.193,.071,.083],[.238,.216,.057,.062],[.273,.246,.033,.035],[.281,.247,.003,.003]]
 const skull:Section[]=[[-.075,.005,.004,.004],[-.056,.013,.044,.054],[-.015,.012,.061,.066],[.025,-.002,.052,.053],[.058,-.021,.044,.035],[.076,-.028,.036,.028],[.106,-.031,.028,.024],[.119,-.030,.020,.018],[.124,-.03,.003,.003]]
 type Waypoint={t:number,p:Vec}
 const front=(p:Pose,d:number,y=0):Vec=>[p.x+Math.sin(p.rotation*Math.PI/180)*d,y,p.z+Math.cos(p.rotation*Math.PI/180)*d]
@@ -93,7 +93,7 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{reque
   if(walk||v.rest){const angle=resting?Math.atan2(desk.x-v.p.x,desk.z-v.p.z)-1.69*lying.current:v.rest?Math.atan2(q.points.find(w=>w.t===10.15)!.p[0]-v.p.x,q.points.find(w=>w.t===10.15)!.p[2]-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<.1||changed)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
   lying.current=THREE.MathUtils.lerp(lying.current,resting?1:0,Math.min(1,dt*6));const lie=lying.current
   if(body.current)body.current.position.y=-.067*lie
-  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-.65*Math.sin(Math.PI*v.u):walk?Math.sin(phase)*.48:0,baseX=i<2?-.052:.052,baseZ=i%2===0?.142:-.165,bent=blendCurl(baseX,baseZ,lie);leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.32:1.22)*lie,Math.min(1,dt*20));leg.rotation.y=bent.angle+(i<2?.24:-.24)*lie;leg.position.set(bent.x,.145-.065*lie+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0),bent.z)}
+  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-.65*Math.sin(Math.PI*v.u):walk?Math.sin(phase)*.48:0,baseX=(i<2?-1:1)*(i%2===0?.052:.045),baseZ=i%2===0?.142:-.165,bent=blendCurl(baseX,baseZ,lie);leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.32:1.22)*lie,Math.min(1,dt*20));leg.rotation.y=bent.angle+(i<2?.24:-.24)*lie;leg.position.set(bent.x,.145-.065*lie+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0),bent.z)}
   if(tail.current){const bent=blendCurl(0,-.24,lie);tail.current.position.set(bent.x,.175-.104*lie,bent.z);tail.current.rotation.set(-.87*lie,bent.angle-1.20*lie+Math.sin(q.t*17)*.32*(1-lie),0)}
   if(head.current){const bent=blendCurl(0,.256,lie);head.current.position.set(bent.x,.252-.003*lie,bent.z);head.current.rotation.set(walk?Math.sin(q.t*15)*.035:.07*lie,bent.angle+.29*lie,.055*lie)}
   if(collar.current){const bent=blendCurl(0,.223,lie);collar.current.position.set(bent.x,.217,bent.z);collar.current.rotation.set(1.08,bent.angle,0,'YXZ')}
@@ -125,8 +125,8 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{reque
  </group>
  </group>
  {[-1,1].flatMap((side,i)=>[.142,-.165].map((z,j)=><group key={side+':'+z} ref={e=>{legs.current[i*2+j]=e}} position={[side*.052,.145,z]}>
- <Coat position={[0,-.045,0]} size={[.033,.059,.035]} pattern color="#b49a82" seed={12+i*5+j}/>
- <Coat position={[0,-.101,.012]} size={[.031,.032,.040]} color={tan}/>{[-.018,0,.018].map(x=><Coat key={x} position={[x,-.119,.043]} size={[.004,.005,.008]} color="#51423d"/>)}
+ <Coat position={[0,-.045,0]} size={j===0?[.033,.059,.035]:[.026,.055,.030]} pattern color="#b49a82" seed={12+i*5+j}/>
+ <Coat position={[0,-.101,.012]} size={j===0?[.031,.032,.040]:[.027,.030,.034]} color={tan}/>{[-.018,0,.018].map(x=><Coat key={x} position={[x,-.119,.043]} size={[.004,.005,.008]} color="#51423d"/>)}
  </group>))}
  <group ref={tail} position={[0,.175,-.24]}><mesh geometry={tailGeo} castShadow><meshStandardMaterial color="#ad9986" roughness={.85}/></mesh></group>
  </group>
