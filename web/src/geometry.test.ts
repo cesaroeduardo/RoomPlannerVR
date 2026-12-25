@@ -63,3 +63,7 @@ test('chair blocks real furniture, tucks below raised desktop, and cannot swing 
  assert.ok(out.x>tucked.x)
 })
  test('old sofa placement is fitted to Anitta dimensions, other furniture unchanged',()=>{const old={...DEFAULT_LAYOUT,sofa:{...DEFAULT_LAYOUT.sofa,x:2.35}};const upgraded=parseLayout({version:4,layout:old}); assert.ok(inside('sofa',upgraded.sofa));assert.equal(upgraded.sofa.x,2.34);assert.deepEqual(upgraded.desk,old.desk)})
+
+import {dogLeap,dogCircle,DOG_TIME,JUMP_APPROACH} from './dogMotion.ts'
+test('dog jumps above couch edge before its paws and torso cross, and clears it on descent',()=>{for(let i=0;i<=100;i++){const u=i/100,j=dogLeap(u,0,.44),x=JUMP_APPROACH+(.045-JUMP_APPROACH)*j.travel;if(x-.22<.46&&x+.23>.46)assert.ok(j.y>=.44-.012,'jump intersects sofa edge at '+u);const k=dogLeap(u,.44,0),z=.045+(JUMP_APPROACH-.045)*k.travel;if(z-.23<.46&&z+.22>.46)assert.ok(k.y>=.44-.012,'descent intersects sofa at '+u)}assert.equal(dogLeap(0,0,.44).y,0);assert.ok(Math.abs(dogLeap(1,0,.44).y-.44)<1e-9)})
+test('dog performs two complete circles without drifting from its resting corner',()=>{assert.equal(dogCircle(1).angle,Math.PI*4);assert.ok(Math.hypot(dogCircle(1).x,dogCircle(1).z)<1e-8);assert.ok(DOG_TIME.circles>DOG_TIME.land)})

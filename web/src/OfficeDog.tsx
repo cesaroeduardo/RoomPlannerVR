@@ -2,6 +2,7 @@ import {useMemo,useRef,type RefObject} from 'react'
 import {useFrame} from '@react-three/fiber'
 import * as THREE from 'three'
 import type {Pose,Vec} from './geometry'
+import {DOG_TIME as T,JUMP_APPROACH,dogLeap,dogCircle} from './dogMotion'
 
 // Poco: muted cream/isabella merle, medium brown-taupe patches, tan points,
 // pale blue-grey eyes, brown-pink nose and soft hanging ears.
@@ -48,23 +49,24 @@ const skull:Section[]=[[-.075,.005,.004,.004],[-.056,.013,.044,.054],[-.015,.012
 type Waypoint={t:number,p:Vec}
 const front=(p:Pose,d:number,y=0):Vec=>[p.x+Math.sin(p.rotation*Math.PI/180)*d,y,p.z+Math.cos(p.rotation*Math.PI/180)*d]
 function route(sofa:Pose,before:boolean):Waypoint[]{
- const edge=before?.42:.56,seat=before?.445:.44
- const corner=before?-.46:-.58,a=sofa.rotation*Math.PI/180
+ const seat=before?.455:.44,corner=before?-.46:-.58,a=sofa.rotation*Math.PI/180
  const shift=(p:Vec):Vec=>[p[0]+Math.cos(a)*corner,p[1],p[2]-Math.sin(a)*corner]
- const close=shift(front(sofa,edge)),on=shift(front(sofa,.045,seat))
- if(before)return [{t:0,p:[.49,0,5.18]},{t:1.5,p:[.49,0,4.42]},{t:3.0,p:[.68,0,3.82]},{t:4.5,p:[.70,0,3.05]},{t:5.3,p:[.74,0,4.20]},{t:6,p:close},{t:6.65,p:on},{t:9.5,p:on},{t:10.15,p:close},{t:11.8,p:[.74,0,4.20]},{t:13.1,p:[.68,0,3.82]},{t:14.5,p:[.49,0,4.42]},{t:16,p:[.49,0,5.18]}]
- return [{t:0,p:[.49,0,5.18]},{t:1.5,p:[.49,0,4.42]},{t:3.0,p:[.94,0,3.57]},{t:4.5,p:[1.38,0,2.94]},{t:6,p:close},{t:6.65,p:on},{t:9.5,p:on},{t:10.15,p:close},{t:11.8,p:[1.38,0,2.94]},{t:13.1,p:[.94,0,3.57]},{t:14.5,p:[.49,0,4.42]},{t:16,p:[.49,0,5.18]}]
+ const close=shift(front(sofa,JUMP_APPROACH)),on=shift(front(sofa,.045,seat))
+ const first:Waypoint[]=[{t:0,p:[.49,0,5.18]},{t:1.5,p:[.49,0,4.42]},{t:3.0,p:before?[.68,0,3.82]:[.94,0,3.57]},{t:4.5,p:before?[.72,0,3.05]:[1.38,0,2.94]}]
+ if(before)first.push({t:5.3,p:[.74,0,4.02]})
+ return [...first,{t:T.prep,p:close},{t:T.takeoff,p:close},{t:T.land,p:on},{t:T.circles,p:on},{t:T.exit,p:on},{t:T.exitLand,p:close},{t:14.7,p:before?[.74,0,4.02]:[1.38,0,2.94]},{t:16.2,p:before?[.68,0,3.82]:[.94,0,3.57]},{t:17.6,p:[.49,0,4.42]},{t:T.end,p:[.49,0,5.18]}]
 }
 function sample(points:Waypoint[],t:number){
  let i=points.findIndex(v=>v.t>=t);if(i<=0)i=1
  const a=points[i-1],b=points[i],u=THREE.MathUtils.clamp((t-a.t)/(b.t-a.t),0,1)
- const jump=a.p[1]!==b.p[1],rest=a.p===b.p
- let p:THREE.Vector3;let dx=b.p[0]-a.p[0],dz=b.p[2]-a.p[2]
- if(jump){const ease=u*u*(3-2*u);p=new THREE.Vector3(...a.p).lerp(new THREE.Vector3(...b.p),ease);p.y+=Math.sin(Math.PI*u)*.16}
- else if(rest)p=new THREE.Vector3(...a.p)
+ const jump=a.p[1]!==b.p[1],paused=a.p===b.p,prep=t>=T.prep&&t<T.takeoff,circle=t>=T.land&&t<T.circles,rest=t>=T.circles&&t<=T.exit
+ let p:THREE.Vector3;let dx=b.p[0]-a.p[0],dz=b.p[2]-a.p[2],spin=0
+ if(jump){const j=dogLeap(u,a.p[1],b.p[1]);p=new THREE.Vector3(...a.p).lerp(new THREE.Vector3(...b.p),j.travel);p.y=j.y}
+ else if(circle){const v=dogCircle((t-T.land)/(T.circles-T.land));p=new THREE.Vector3(...a.p);p.x+=v.x;p.z+=v.z;spin=v.angle}
+ else if(paused)p=new THREE.Vector3(...a.p)
  else {const prev=points[Math.max(0,i-2)],next=points[Math.min(points.length-1,i+1)],A=new THREE.Vector3(...a.p),B=new THREE.Vector3(...b.p),P=new THREE.Vector3(...prev.p),N=new THREE.Vector3(...next.p),m0=prev.p[1]===a.p[1]?B.clone().sub(P).multiplyScalar(.40):B.clone().sub(A).multiplyScalar(.30),m1=next.p[1]===b.p[1]?N.clone().sub(A).multiplyScalar(.40):B.clone().sub(A).multiplyScalar(.30),u2=u*u,u3=u2*u
   p=A.clone().multiplyScalar(2*u3-3*u2+1).addScaledVector(m0,u3-2*u2+u).addScaledVector(B,-2*u3+3*u2).addScaledVector(m1,u3-u2);let tang=A.clone().multiplyScalar(6*u2-6*u).addScaledVector(m0,3*u2-4*u+1).addScaledVector(B,-6*u2+6*u).addScaledVector(m1,3*u2-2*u);dx=tang.x;dz=tang.z}
- return {p,dx,dz,jump,rest,u}
+ return {p,dx,dz,jump,rest,prep,circle,spin,u}
 
 }
 export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{requested:boolean,sofa:Pose,desk:Pose,before:boolean,onOccupied:(v:boolean)=>void}){
@@ -75,27 +77,30 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{reque
   const q=state.current,g=root.current;if(!g)return;dt=Math.min(dt,.08)
   const routeKey=[before,sofa.x,sofa.z,sofa.rotation].join(':')
   const changed=q.routeKey!==routeKey
-  if(changed){q.routeKey=routeKey;q.points=route(sofa,before);if(q.active&&requested&&q.t>=6.65&&q.t<9.5)q.t=8.7}
+  if(changed){q.routeKey=routeKey;q.points=route(sofa,before);if(q.active&&requested&&q.t>=T.land&&q.t<T.exit)q.t=T.hold}
   if(!q.active){g.visible=false;if(!requested){q.delay=.72;return}q.delay-=dt;if(q.delay>0)return;q.active=true;q.t=0;q.dir=1;q.exitPause=0;q.points=route(sofa,before);onOccupied(true)}
   if(!requested){
    // Uncurl and lift the head before jumping down, rather than sliding off the sofa.
-   if(q.t>=6.65&&q.t<9.5){q.t=9.5;q.exitPause=.85;q.dir=1}
-   q.dir=q.t<6.65?-1:1
+   if(q.t>=T.land&&q.t<T.exit){q.t=T.exit;q.exitPause=.85;q.dir=1}
+   q.dir=q.t<T.takeoff?-1:1
   }
-  else {q.dir=1;if(q.exitPause>0){q.exitPause=0;q.t=8.7}}
+  else {q.dir=1;if(q.exitPause>0){q.exitPause=0;q.t=T.hold}}
   // Stay on the sofa indefinitely while the door remains open.
   if(q.exitPause>0)q.exitPause=Math.max(0,q.exitPause-dt)
-  else if(requested&&q.t<9.5)q.t=Math.min(8.7,q.t+dt)
+  else if(requested&&q.t<T.exit)q.t=Math.min(T.hold,q.t+dt)
   else q.t+=dt*q.dir*(requested?1:1.7)
-  if(q.t<=0&&q.dir<0||q.t>=16){q.active=false;q.delay=.72;g.visible=false;onOccupied(false);return}
-  const v=sample(q.points,q.t),walk=Math.hypot(v.dx,v.dz)>.01,resting=v.rest&&requested
-  g.visible=true;g.position.copy(v.p);if(walk&&!v.jump)g.position.y+=Math.abs(Math.sin(q.t*15))*.012;g.rotation.x=THREE.MathUtils.lerp(g.rotation.x,v.jump?Math.sin(Math.PI*v.u)*-.18:0,Math.min(1,dt*12))
-  if(walk||v.rest){const angle=resting?Math.atan2(desk.x-v.p.x,desk.z-v.p.z)-1.69*lying.current:v.rest?Math.atan2(q.points.find(w=>w.t===10.15)!.p[0]-v.p.x,q.points.find(w=>w.t===10.15)!.p[2]-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<.1||changed)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
+  if(q.t<=0&&q.dir<0||q.t>=T.end){q.active=false;q.delay=.72;g.visible=false;onOccupied(false);return}
+  const v=sample(q.points,q.t),walk=Math.hypot(v.dx,v.dz)>.01||v.circle,resting=v.rest&&requested,prep=v.prep?Math.sin(Math.PI*v.u):0
+  g.visible=true;g.position.copy(v.p);if(walk&&!v.jump)g.position.y+=Math.abs(Math.sin(q.t*15))*.010;g.rotation.x=THREE.MathUtils.lerp(g.rotation.x,v.jump?-.23*Math.sin(2*Math.PI*v.u):0,Math.min(1,dt*12))
+  const approach=q.points.find(w=>w.t===T.takeoff)!.p,landing=q.points.find(w=>w.t===T.land)!.p,baseAngle=Math.atan2(landing[0]-approach[0],landing[2]-approach[2])
+  if(v.circle)g.rotation.y=baseAngle+v.spin
+  else if(walk||v.rest||v.prep){const angle=resting?Math.atan2(desk.x-v.p.x,desk.z-v.p.z)-1.69*lying.current:v.prep?baseAngle+(q.dir<0?Math.PI:0):v.rest?Math.atan2(approach[0]-v.p.x,approach[2]-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<.1||changed)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
+
   lying.current=THREE.MathUtils.lerp(lying.current,resting?1:0,Math.min(1,dt*6));const lie=lying.current
-  if(body.current)body.current.position.y=-.067*lie
-  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-.65*Math.sin(Math.PI*v.u):walk?Math.sin(phase)*.48:0,baseX=(i<2?-1:1)*(i%2===0?.052:.045),baseZ=i%2===0?.142:-.165,bent=blendCurl(baseX,baseZ,lie);leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.32:1.22)*lie,Math.min(1,dt*20));leg.rotation.y=bent.angle+(i<2?.24:-.24)*lie;leg.position.set(bent.x,.145-.065*lie+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0),bent.z)}
+  if(body.current)body.current.position.y=-.067*lie-.034*prep
+  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-(i%2===0?.88:.62)*Math.sin(Math.PI*v.u):v.prep?(i%2===0?-.45:.80)*prep:walk?Math.sin(phase)*.48:0,baseX=(i<2?-1:1)*(i%2===0?.052:.045),baseZ=i%2===0?.142:-.165,bent=blendCurl(baseX,baseZ,lie);leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.32:1.22)*lie,Math.min(1,dt*20));leg.rotation.y=bent.angle+(i<2?.24:-.24)*lie;leg.position.set(bent.x,.145-.065*lie-.032*prep+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0),bent.z)}
   if(tail.current){const bent=blendCurl(0,-.24,lie);tail.current.position.set(bent.x,.175-.104*lie,bent.z);tail.current.rotation.set(-.87*lie,bent.angle-1.20*lie+Math.sin(q.t*17)*.32*(1-lie),0)}
-  if(head.current){const bent=blendCurl(0,.256,lie);head.current.position.set(bent.x,.252-.003*lie,bent.z);head.current.rotation.set(walk?Math.sin(q.t*15)*.035:.07*lie,bent.angle+.29*lie,.055*lie)}
+  if(head.current){const bent=blendCurl(0,.256,lie);head.current.position.set(bent.x,.252-.003*lie,bent.z);head.current.rotation.set(walk?Math.sin(q.t*15)*.035:.07*lie+.19*prep,bent.angle+.29*lie,.055*lie)}
   if(collar.current){const bent=blendCurl(0,.223,lie);collar.current.position.set(bent.x,.217,bent.z);collar.current.rotation.set(1.08,bent.angle,0,'YXZ')}
   for(const eye of eyes.current)if(eye)eye.scale.y=1-.17*lie
 

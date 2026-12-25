@@ -20,16 +20,21 @@ export default function BeforeFurniture({light,height,onHeight,keyLightOn,keyLig
  </group>
  <group position={[1.9426,0,1.5658]} rotation={[0,Math.PI/2,0]}><Furniture id="chair" height={height} doors={false} light={light}/></group>
  {/* Original living-room layout: compact L-shaped chaise facing the rack/TV. */}
- <group name="Sofá em L original" position={[1.77,0,3.72]}>
- <Box p={[0,.17,0]} s={[1.62,.34,.74]} c="#a69c91" r={.075} surface="fabric"/>
- <Box p={[.49,.17,.43]} s={[.64,.34,.66]} c="#a69c91" r={.075} surface="fabric"/>
- <Box p={[-.37,.37,.045]} s={[.66,.17,.56]} c="#b8aea0" r={.065} surface="fabric"/>
- <Box p={[.13,.37,.045]} s={[.32,.17,.56]} c="#b8aea0" r={.06} surface="fabric"/>
- <Box p={[.49,.37,.32]} s={[.58,.17,.99]} c="#b8aea0" r={.065} surface="fabric"/>
- {[-.47,.02,.49].map(x=><Box key={x} p={[x,.64,-.27]} s={[.49,.43,.19]} c="#b8aea0" r={.075} surface="fabric"/>)}
- <Box p={[-.755,.37,0]} s={[.11,.49,.71]} c="#a69c91" r={.05} surface="fabric"/>
- <Box p={[.755,.37,.12]} s={[.11,.49,.95]} c="#a69c91" r={.05} surface="fabric"/>
+ <group name="Sofá em L original" position={[1.90,0,3.00]}>
+ <Box p={[0,.17,0]} s={[1.62,.34,.74]} c="#706052" r={.075} surface="fabric"/>
+ <Box p={[.49,.17,.51]} s={[.64,.34,.83]} c="#706052" r={.075} surface="fabric"/>
+ <Box p={[-.37,.37,.045]} s={[.66,.17,.56]} c="#827164" r={.065} surface="fabric"/>
+ <Box p={[.13,.37,.045]} s={[.32,.17,.56]} c="#827164" r={.06} surface="fabric"/>
+ <Box p={[.49,.37,.43]} s={[.58,.17,1.21]} c="#827164" r={.065} surface="fabric"/>
+ {[-.47,.02,.49].map(x=><Box key={x} p={[x,.64,-.27]} s={[.49,.43,.19]} c="#827164" r={.075} surface="fabric"/>)}
+ <Box p={[-.755,.37,0]} s={[.11,.49,.71]} c="#706052" r={.05} surface="fabric"/>
+ <Box p={[.755,.37,.23]} s={[.11,.49,1.17]} c="#706052" r={.05} surface="fabric"/>
  </group>
+ <group name="Luminária original no canto da janela" position={[1.924,0,.183]}>
+ {[-.14,.14].flatMap(x=>[-.115,.115].map(z=><Box key={x+','+z} p={[x,.61,z]} s={[.018,1.22,.018]} c="#353535"/>))}
+ {[.035,.40,.77,1.22].map(y=><Box key={y} p={[0,y,0]} s={[.306,.025,.251]} c="#9a8069" surface="wood"/>)}
+ <Box p={[0,1.10,0]} s={[.22,.20,.22]} c="#efe1c4" em={light*.9} r={.01}/>
+ <pointLight position={[0,1.12,0]} color="#ffd3a2" intensity={light*3.5} distance={2.5}/></group>
  <SourceModel name="television-panel" position={[1.974,.845,4.703]} rotation={-Math.PI/2} color="#a8947e"/>
  <group name="TV original no rack" position={[1.974,1.54,4.643]} rotation={[0,Math.PI,0]}>
  <Box p={[0,0,0]} s={[1.06,.608,.046]} c="#1d1e20" r={.007}/>
