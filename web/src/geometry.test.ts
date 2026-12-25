@@ -22,3 +22,15 @@ test('stagger and reversal preserve current angle and settle closed',()=>{
  assert.equal(hingeAngle(a,0,0,d),a)
  assert.equal(hingeAngle(a,0,d,d),0)
 })
+import {restoreLegacyLayout,LAYOUT_VERSION} from './geometry.ts'
+test('uploaded arrangement is the new default with a rack in the west wall gap',()=>{
+ assert.equal(LAYOUT_VERSION,2);assert.equal(DEFAULT_LAYOUT.desk.z,1.8);assert.equal(DEFAULT_LAYOUT.chair.z,1.75);assert.equal(DEFAULT_LAYOUT.sofa.z,1.8)
+ assert.equal(DEFAULT_LAYOUT.table.z,3);assert.equal(DEFAULT_LAYOUT.ac.z,1.9000000000000001);assert.ok(inside('pcRack',DEFAULT_LAYOUT.pcRack))
+})
+test('version 1 imports preserve positions and supply missing new rack',()=>{
+ const {pcRack,...old}=DEFAULT_LAYOUT
+ old.desk={...old.desk,z:1.85}
+ const upgraded=parseLayout({version:1,layout:old})
+ assert.equal(upgraded.desk.z,1.85);assert.deepEqual(upgraded.pcRack,pcRack);assert.deepEqual(restoreLegacyLayout({version:1,layout:old}),upgraded)
+ assert.throws(()=>parseLayout({version:2,layout:old}))
+})

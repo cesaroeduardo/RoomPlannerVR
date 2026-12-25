@@ -29,6 +29,18 @@ export function landscapeTexture(){
  for(let j=0;j<5;j++){ctx.fillStyle=['#8d8589','#77737b','#575965','#414650','#2e353d'][j];ctx.beginPath();ctx.moveTo(0,320);for(let x=0;x<=512;x+=32){let y=134+j*30+Math.sin(x*.018+j*2)*23+Math.sin(x*.047+j)*12;ctx.lineTo(x,y)}ctx.lineTo(512,320);ctx.closePath();ctx.fill()}
  const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;return t
 }
+function ComputerTower({p,variant=0}:{p:Vec,variant?:number}){
+ // Approximately 19.2 × 35.2 × 46.3 cm, based on the original PC asset case dimensions.
+ return <group position={p}>
+ <Box p={[0,.2315,0]} s={[.192,.463,.352]} c={variant?'#262626':'#18191a'} r={.012}/>
+ <Box p={[0,.232,.178]} s={[.175,.445,.009]} c="#1b1b1c" r={.006}/>
+ {Array.from({length:10},(_,i)=><Box key={i} p={[0,.10+i*.027,.184]} s={[.116,.004,.002]} c="#414141"/>)}
+ <Box p={[.058,.426,.184]} s={[.020,.009,.004]} c="#77797b" r={.002}/>
+ <Box p={[-.058,.426,.185]} s={[.012,.006,.003]} c="#dddddd" em={.3} r={.002}/>
+ <Box p={[.098,.24,0]} s={[.003,.36,.275]} c="#303235" r={.001}/>
+ {[-.06,.06].map(x=><Box key={x} p={[x,.008,-.005]} s={[.028,.015,.30]} c="#111111" r={.003}/>)}
+ </group>
+}
 function Monitor({p,w,h,landscape,angle=0}:{p:Vec,w:number,h:number,landscape:THREE.Texture,angle?:number}){
  return <group position={p} rotation={[0,angle,0]}><Box p={[0,0,0]} s={[w,h,.037]} c={metal} r={.011}/><mesh position={[0,0,.019]}><planeGeometry args={[w-.024,h-.025]}/><meshStandardMaterial map={landscape} emissiveMap={landscape} emissive="#ffffff" emissiveIntensity={.29}/></mesh><Box p={[0,-h*.5-.082,-.019]} s={[.035,.16,.036]} c={metal}/><Box p={[0,-h*.5-.154,.005]} s={[w*.37,.013,.15]} c={metal}/></group>
 }
@@ -70,6 +82,15 @@ export function Furniture({id,height,doors,light}:{id:ItemId,height:number,doors
  case 'lamp':return <group><Cylinder p={[0,.03,0]} top={.14} bottom={.14} h={.06} c={metal}/><Rod a={[0,.045,0]} b={[0,1.25,0]} r={.015}/><Rod a={[0,1.25,0]} b={[0,1.58,.15]} r={.014}/><Rod a={[0,1.58,.15]} b={[0,1.52,.31]} r={.014}/><Cylinder p={[0,1.45,.31]} top={.065} bottom={.155} h={.14} c={metal}/><Sphere p={[0,1.38,.31]} s={[.071,.028,.071]} c="#ffdeb0" em={light*2}/><spotLight position={[0,1.37,.31]} angle={.8} penumbra={.8} intensity={light*4} color="#ffd39b" distance={2.0}/></group>
  case 'shelves':return <group>{[1.59,1.99].map((y,i)=><group key={y}><Box p={[0,y,0]} s={[1.9,.045,.23]} c="#383633" r={.005}/><Box p={[0,y-.027,.075]} s={[1.83,.008,.014]} c="#ffcb85" em={light*3}/><pointLight position={[0,y-.07,.12]} color="#ffbe73" intensity={light*3} distance={1.3}/><Plant p={[i?.7:-.72,y+.025,0]} size={.13} hang={!!i}/>{Array.from({length:5},(_,j)=><Box key={j} p={[-.1+j*.055,y+.105,0]} s={[.045,.16,.14]} c={['#686358','#888378','#b8aa94','#464640','#a28870'][j]}/>)}</group>)}</group>
  case 'picture':return <group><Box p={[0,1.54,0]} s={[1.6,1,.038]} c="#202020"/><Box p={[0,1.54,.023]} s={[1.54,.94,.018]} c="#d4c9b4"/><mesh position={[0,1.54,.034]}><planeGeometry args={[1.46,.86]}/><meshStandardMaterial map={landscape} roughness={.7}/></mesh></group>
+ case 'pcRack':return <group>
+ {/* Slim, ventilated rack, dark side panels shield the towers from side view. */}
+ {[-.291,.291].map(x=><Box key={x} p={[x,1.125,0]} s={[.018,2.25,.52]} c="#303030" r={.004}/>)}
+ {[.055,.66,1.28,1.79,2.24].map(y=><Box key={y} p={[0,y,0]} s={[.564,.025,.52]} c="#363433" r={.003}/>)}
+ <Box p={[0,.025,0]} s={[.59,.05,.51]} c="#222222"/>
+ <ComputerTower p={[0,.07,-.012]}/><ComputerTower p={[0,.675,-.012]} variant={1}/>
+ <Box p={[0,1.38,-.035]} s={[.40,.16,.31]} c="#484746" r={.012}/>
+ {Array.from({length:5},(_,i)=><Box key={i} p={[-.18+i*.072,1.91,-.035]} s={[.055,.22,.17]} c={['#77716b','#a0978d','#454443','#555453','#8c8276'][i]} r={.002}/>)}
+ </group>
  case 'ac':return <group><Box p={[0,2.365,0]} s={[1,.29,.21]} c="#202122" r={.033}/><Box p={[0,2.264,.082]} s={[.92,.04,.044]} c="#08090a" r={.008}/><Box p={[.38,2.405,.107]} s={[.04,.015,.002]} c="#74a5a4" em={.5}/></group>
  }
 }

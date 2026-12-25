@@ -21,7 +21,7 @@ npm test
 - O painel lateral permite alternar paleta, horário de iluminação, cotas, tomadas e interagir com mesa, portas e persiana.
 - Para editar, ative **Mover e girar móveis**, selecione na cena ou no seletor, arraste sobre o piso (snap 5 cm), ou use os botões direcionais/setas. R/Shift+R giram em incrementos de 90° ou 15°. Próximo aos limites, o móvel é encaixado exatamente à parede mesmo quando a geometria não é múltipla de 5 cm.
 - As distâncias são estimativas conservadoras da caixa de contorno horizontal rotacionada, não medidas de colisão física. O editor respeita o contorno em L; móveis podem se sobrepor para permitir experimentar layouts. Confira as folgas visualmente com portas abertas.
-- Layout salvo em localStorage; importação e exportação JSON não precisam de servidor.
+- Layout salvo em localStorage; importação e exportação JSON não precisam de servidor. O padrão atual é o layout exportado e enviado pelo proprietário em 25/12/2026, com a estante dos dois PCs adicionada. Layouts v1 permanecem importáveis, com a posição padrão da estante preenchida quando ausente.
 
 ## Meta Quest / WebXR
 
@@ -35,7 +35,9 @@ Sistema métrico: origem na quina superior esquerda interna (Noroeste), +X para 
 
 - `src/geometry.ts`: dimensões, posições precisas T1–T7, posições editáveis, validação e cálculo de distâncias.
 - `src/Room.tsx`: estrutura, câmeras, estrutura elétrica, luzes e interação.
-- `src/Furniture.tsx`: mobiliário paramétrico leve, sem carregar modelos da Unreal.
+- `src/Furniture.tsx`: mobiliário paramétrico leve, sem carregar modelos da Unreal. A estante usa as dimensões 0,60 × 0,52 × 2,25 m observadas na estante modular do arquivo original, com dois gabinetes aproximados pelas dimensões 0,192 × 0,352 × 0,463 m do modelo PC.
 - `public/textures/marble-tile-texture.jpg`: cópia byte a byte do JPEG em `Assets3D/structure-office/textures/`, repetição 7.7 × 7.7, material branco sem tintura.
 
 As dimensões dos itens e os acabamentos seguem o briefing. A aparência do panorama e do quadro é uma ilustração procedural; as demais peças são aproximações paramétricas, não reproduções de modelos comerciais. Nada em `Content/`, `Config/`, `RoomPlannerVR.uproject` ou `Assets3D/` precisa ser alterado.
+
+Interface inspirada nos tokens de superfície escura e botões neutros da TUFFUI; ícones Lucide.

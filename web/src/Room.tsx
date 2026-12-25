@@ -92,7 +92,7 @@ function Label({p,text,kind='dimension'}:{p:Vec,text:string,kind?:string}){
 }
 function Dim({a,b,text,offset=.045}:{a:Vec,b:Vec,text:string,offset?:number}){
  const m:Vec=[(a[0]+b[0])/2,(a[1]+b[1])/2+.05,(a[2]+b[2])/2]
- return <><Line points={[a,b]} color="#79d9c1" lineWidth={1.5}/><Line points={[[a[0]-offset,a[1],a[2]-offset],[a[0]+offset,a[1],a[2]+offset]]} color="#79d9c1" lineWidth={1.5}/><Line points={[[b[0]-offset,b[1],b[2]-offset],[b[0]+offset,b[1],b[2]+offset]]} color="#79d9c1" lineWidth={1.5}/><Label p={m} text={text}/></>
+ return <><Line points={[a,b]} color="#e0e0e0" lineWidth={1.5}/><Line points={[[a[0]-offset,a[1],a[2]-offset],[a[0]+offset,a[1],a[2]+offset]]} color="#e0e0e0" lineWidth={1.5}/><Line points={[[b[0]-offset,b[1],b[2]-offset],[b[0]+offset,b[1],b[2]+offset]]} color="#e0e0e0" lineWidth={1.5}/><Label p={m} text={text}/></>
 }
 function Dimensions({top}:{top:boolean}){
  return <group><Dim a={[0,.035,L+.43]} b={[W,.035,L+.43]} text="2,80 m"/><Dim a={[-.43,.035,0]} b={[-.43,.035,L]} text="4,92 m"/>
@@ -107,7 +107,7 @@ function Electrical({top}:{top:boolean}){
 function Selection({id,p,top}:{id:ItemId,p:Pose,top:boolean}){
  const it=ITEMS.find(x=>x.id===id)!
  const d=clearances(id,p)
- return <group><group position={[p.x,.025,p.z]} rotation={[0,p.rotation*Math.PI/180,0]}><Line points={[[-it.width/2,0,-it.depth/2],[it.width/2,0,-it.depth/2],[it.width/2,0,it.depth/2],[-it.width/2,0,it.depth/2],[-it.width/2,0,-it.depth/2]]} color="#4adeb5" lineWidth={3}/></group>
+ return <group><group position={[p.x,.025,p.z]} rotation={[0,p.rotation*Math.PI/180,0]}><Line points={[[-it.width/2,0,-it.depth/2],[it.width/2,0,-it.depth/2],[it.width/2,0,it.depth/2],[-it.width/2,0,it.depth/2],[-it.width/2,0,-it.depth/2]]} color="#ffffff" lineWidth={3}/></group>
  {top&&<Label p={[p.x,.08,p.z]} text={it.name} kind="outlet"/>}
  <Label p={[p.x,top?.1:Math.min(it.height+.15,2.48),p.z+.22]} text={Object.entries(d).sort((a,b)=>a[1]-b[1]).slice(0,2).map(([s,v])=>s+' '+format(Math.max(0,v))).join(' · ')} kind="outlet"/></group>
 }
@@ -147,7 +147,7 @@ function CameraRig({view,dragging}:{view:View,dragging:boolean}){
  if(view==='top')return <><OrthographicCamera makeDefault position={[W/2,10,L/2]} up={[0,0,-1]} zoom={Math.min(size.width/4.5,size.height/6.5)} near={.01} far={50}/><OrbitControls key="top" target={[W/2,0,L/2]} enabled={!xr} enableRotate={false} enablePan={!dragging} enableZoom={!dragging} minZoom={55} maxZoom={350}/></>
  if(view==='first')return <><PerspectiveCamera makeDefault position={[1.35,1.65,4.02]} fov={74} near={.035} far={100}/>{!xr&&<FirstPerson/>}</>
  const v=views[view]
- return <><PerspectiveCamera makeDefault position={v.pos} fov={view==='orbit'?46:73} near={.03} far={100}/><OrbitControls key={view} target={v.target} enabled={!dragging&&!xr} enableDamping dampingFactor={.08} minDistance={.15} maxDistance={20} maxPolarAngle={Math.PI/2-.005}/></>
+ return <><PerspectiveCamera makeDefault position={v.pos} fov={view==='orbit'?Math.min(78,46*Math.max(1,1.05/(size.width/size.height))):73} near={.03} far={100}/><OrbitControls key={view} target={v.target} enabled={!dragging&&!xr} enableDamping dampingFactor={.08} minDistance={.15} maxDistance={20} maxPolarAngle={Math.PI/2-.005}/></>
 }
 function World(p:SceneProps){
  const [dragging,setDragging]=useState(false),xr=useXR(s=>s.session)
@@ -163,7 +163,7 @@ function World(p:SceneProps){
  // Manual cutaway hides all walls, except when entering VR or first person.
  const showRoof=!!xr||(p.view!=='top'&&(none||(!all&&roof)))
  return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging}/><Lighting mode={p.light}/><Architecture p={xr?{...p,view:'first'}:p} visible={visible} ceiling={showRoof}/>
- {ITEMS.filter(i=>{if(p.edit||xr)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture'&&i.id!=='shelves';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;if(!visible.Oeste&&i.id==='shelves')return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging}/>)}
+ {ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture'&&i.id!=='shelves';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;if(!visible.Oeste&&i.id==='shelves')return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging}/>)}
  {!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
  {!xr&&p.outlets&&<Electrical top={p.view==='top'}/>}
  {!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}
