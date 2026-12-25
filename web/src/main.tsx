@@ -15,9 +15,20 @@ function Section({title,children}:{title:string,children:ReactNode}){return <sec
 function Seg<T extends string>({options,value,onChange}:{options:{value:T,label:string}[],value:T,onChange:(v:T)=>void}){return <div className="segment">{options.map(o=><button key={o.value} aria-pressed={value===o.value} onClick={()=>onChange(o.value)}>{o.label}</button>)}</div>}
 function App(){
  const [view,setView]=useState<View>('orbit'),[palette,setPalette]=useState<Palette>('project'),[light,setLight]=useState<LightMode>('sunset'),[keyLightOn,setKeyLightOn]=useState(true),[keyLightBrightness,setKeyLightBrightness]=useState(45),[keyLightTemperature,setKeyLightTemperature]=useState(4500),[cutaway,setCutaway]=useState<Cutaway>('auto'),[dimensions,setDimensions]=useState(false),[outlets,setOutlets]=useState(false),[height,setHeight]=useState(.76),[door,setDoor]=useState(false),[dogInside,setDogInside]=useState(false),[doors,setDoors]=useState(false),[blind,setBlind]=useState(true),[edit,setEdit]=useState(false),[selected,setSelected]=useState<ItemId|null>(null),[layout,setLayout]=useState<Layout>(initialLayout),[sidebar,setSidebar]=useState(()=>window.innerWidth>850),[step,setStep]=useState(90),[status,setStatus]=useState(''),[vr,setVr]=useState(false),[lookMode,setLookMode]=useState<LookMode>('idle'),[full,setFull]=useState(false)
- const fileRef=useRef<HTMLInputElement>(null),viewportRef=useRef<HTMLDivElement>(null)
- useEffect(()=>{const change=()=>{if(!document.fullscreenElement&&!(document as any).webkitFullscreenElement)setFull(false)};document.addEventListener('fullscreenchange',change);document.addEventListener('webkitfullscreenchange',change);return()=>{document.removeEventListener('fullscreenchange',change);document.removeEventListener('webkitfullscreenchange',change)}},[])
- const fullscreen=async()=>{const el=viewportRef.current;if(!el)return;if(full){setFull(false);try{if(document.fullscreenElement)await document.exitFullscreen();else if((document as any).webkitFullscreenElement)(document as any).webkitExitFullscreen?.()}catch{}return}setFull(true);try{if(el.requestFullscreen)await el.requestFullscreen();else if((el as any).webkitRequestFullscreen)(el as any).webkitRequestFullscreen()}catch{/* CSS viewport overlay remains if native fullscreen is unavailable. */}}
+ const fileRef=useRef<HTMLInputElement>(null),viewportRef=useRef<HTMLDivElement>(null),nativeFull=useRef(false)
+ useEffect(()=>{const change=()=>{if(nativeFull.current&&!document.fullscreenElement&&!(document as any).webkitFullscreenElement){nativeFull.current=false;setFull(false)}};document.addEventListener('fullscreenchange',change);document.addEventListener('webkitfullscreenchange',change);return()=>{document.removeEventListener('fullscreenchange',change);document.removeEventListener('webkitfullscreenchange',change)}},[])
+ const fullscreen=async()=>{const el=viewportRef.current;if(!el)return;if(full){setFull(false);nativeFull.current=false;try{if(document.fullscreenElement)await document.exitFullscreen();else if((document as any).webkitFullscreenElement)(document as any).webkitExitFullscreen?.()}catch{}return}
+  setFull(true)
+  // Safari/iPad native fullscreen is dismissed by a system downward swipe.
+  // Use our fixed viewport overlay on touch devices, retaining orbit/pan gestures.
+  const touch=navigator.maxTouchPoints>0&&(matchMedia('(any-pointer:coarse)').matches||navigator.platform==='MacIntel'||/iPad|iPhone|iPod|Android/i.test(navigator.userAgent))
+  if(touch){nativeFull.current=false;return}
+  try{if(el.requestFullscreen){nativeFull.current=true;await el.requestFullscreen()}else if((el as any).webkitRequestFullscreen){nativeFull.current=true;(el as any).webkitRequestFullscreen()}}catch{nativeFull.current=false}
+ }
+ useEffect(()=>{if(!full)return;const el=viewportRef.current;if(!el)return;const old=document.body.style.overflow;document.body.style.overflow='hidden'
+  const prevent=(e:TouchEvent)=>{if(e.cancelable)e.preventDefault()};el.addEventListener('touchmove',prevent,{passive:false})
+  return()=>{el.removeEventListener('touchmove',prevent);document.body.style.overflow=old}
+ },[full])
  useEffect(()=>{const esc=(e:KeyboardEvent)=>{if(e.key.toLowerCase()==='f'&&!e.repeat&&!['INPUT','SELECT','TEXTAREA'].includes((e.target as HTMLElement)?.tagName)){e.preventDefault();void fullscreen()}};window.addEventListener('keydown',esc);return()=>window.removeEventListener('keydown',esc)},[full,lookMode])
 
  useEffect(()=>{try{localStorage.setItem(STORAGE,JSON.stringify({version:LAYOUT_VERSION,layout}))}catch{setStatus('Não foi possível salvar neste navegador. Exporte o JSON.')}},[layout])

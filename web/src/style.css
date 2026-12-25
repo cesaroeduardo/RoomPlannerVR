@@ -80,3 +80,4 @@ select option{background:#242424;color:#f2f2f2}
 @media(max-width:600px){.walk-button{max-width:calc(100% - 30px);white-space:normal;line-height:1.4}.look-status{left:10px;transform:none}}
 .keylight-controls{margin-top:12px;padding-top:8px;border-top:1px solid #ffffff0e}.keylight-controls .range-label{margin:5px 0 0}.keylight-controls .slider{margin:5px 0 9px}.keylight-controls .slider:disabled{opacity:.38}
 .seat-hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);font-size:11px;color:#d6d6d6;padding:6px 9px;border-radius:8px;background:#1b1b1bd9;pointer-events:none;white-space:nowrap}
+.canvas-full{touch-action:none;overscroll-behavior:none}.canvas-full canvas{touch-action:none;overscroll-behavior:none}
