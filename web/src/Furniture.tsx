@@ -295,9 +295,9 @@ function MacBookDock({height}:{height:number}){
  <Box p={[0,.012,0]} s={[.157,.024,.177]} c="#48494b" r={.011} surface="metal"/>
  {/* Two adjustable, padded slots, narrow Air and thicker 2012 Pro. */}
  {[-.062,-.012,.058].map((x,i)=><group key={x}><Box p={[x,.050,0]} s={[i===1?.029:.033,.073,.177]} c="#535458" r={.008} surface="metal"/><Box p={[x+(i===2?-.015:.015),.051,0]} s={[.003,.056,.162]} c="#222325" r={.001}/></group>)}
- <group name="MacBook Air M5 13-inch" position={[-.036,.024+.215/2,0]}>
- <Box p={[0,0,0]} s={[.0113,.215,.3041]} c="#9ca6af" r={.0054} surface="metal"/>
- <Box p={[.0046,0,0]} s={[.001,.212,.301]} c="#b8c2c9" r={.0004} surface="metal"/>
+ <group name="MacBook Air M5 13-inch Midnight" position={[-.036,.024+.215/2,0]}>
+ <Box p={[0,0,0]} s={[.0113,.215,.3041]} c="#293746" r={.0054} surface="metal"/>
+ <Box p={[.0046,0,0]} s={[.001,.212,.301]} c="#364554" r={.0004} surface="metal"/>
  <mesh position={[.0058,0,0]} rotation={[0,Math.PI/2,0]}><planeGeometry args={[.043,.043]}/><meshStandardMaterial map={logo} transparent roughness={.4}/></mesh>
  {[-.125,-.105,-.078].map(z=><Box key={z} p={[0,-.106,z]} s={[.003,.002,.012]} c="#34373b" r={.0007}/>)}
  </group>
