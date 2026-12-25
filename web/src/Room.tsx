@@ -189,7 +189,7 @@ function WebcamAim({layout,height}:{layout:Layout,height:number}){
  useFrame(()=>{camera.position.set(...localPoint(layout.desk,-.20,height+.533,-.194));camera.lookAt(layout.chair.x,1.25,layout.chair.z)})
  return null
 }
-function SeatRig({layout,seat}:{layout:Layout,seat:RefObject<Pose>}){
+function SeatRig({layout,seat,height}:{layout:Layout,seat:RefObject<Pose>,height:number}){
  const xr=useXR(s=>s.session),{camera}=useThree(),controls=useRef<any>(null),keys=useRef(new Set<string>())
  useEffect(()=>{seat.current={...layout.chair};keys.current.clear();const k=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright']);const down=(e:KeyboardEvent)=>{const key=e.key.toLowerCase();if(k.has(key)&&!['INPUT','SELECT','TEXTAREA'].includes((e.target as HTMLElement)?.tagName)){e.preventDefault();keys.current.add(key)}};const up=(e:KeyboardEvent)=>keys.current.delete(e.key.toLowerCase());const blur=()=>keys.current.clear();window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);seat.current={...layout.chair}}},[layout,seat])
  useFrame((_,dt)=>{
@@ -197,11 +197,11 @@ function SeatRig({layout,seat}:{layout:Layout,seat:RefObject<Pose>}){
   const p=seat.current,offset=camera.position.clone().sub(ctrl.target),h=Math.hypot(offset.x,offset.z)
   // Lock the chair AND the camera when the attempted rotation hits furniture.
   const yaw=h>.001?normalize(Math.atan2(-offset.x,-offset.z)*180/Math.PI):p.rotation
-  let q=turnChair(layout,p,yaw)
+  let q=turnChair(layout,p,yaw,height)
   if(Math.abs(((yaw-q.rotation+540)%360)-180)>.01){const a=q.rotation*Math.PI/180;offset.x=-Math.sin(a)*h;offset.z=-Math.cos(a)*h;camera.position.copy(ctrl.target).add(offset);camera.lookAt(ctrl.target)}
   const a=q.rotation*Math.PI/180,f=new THREE.Vector2(Math.sin(a),Math.cos(a)),r=new THREE.Vector2(Math.cos(a),-Math.sin(a)),v=new THREE.Vector2(),k=keys.current
   if(k.has('w')||k.has('arrowup'))v.add(f);if(k.has('s')||k.has('arrowdown'))v.sub(f);if(k.has('d')||k.has('arrowright'))v.add(r);if(k.has('a')||k.has('arrowleft'))v.sub(r)
-  if(v.lengthSq()){v.normalize().multiplyScalar(Math.min(dt,.05)*.92);q=moveChair(layout,q,v.x,v.y)}
+  if(v.lengthSq()){v.normalize().multiplyScalar(Math.min(dt,.05)*.92);q=moveChair(layout,q,v.x,v.y,height)}
   const dx=q.x-p.x,dz=q.z-p.z
   if(Math.abs(dx)+Math.abs(dz)>0){ctrl.target.x+=dx;ctrl.target.z+=dz;camera.position.x+=dx;camera.position.z+=dz;camera.lookAt(ctrl.target)}
   seat.current=q
@@ -214,7 +214,7 @@ function CameraRig({view,dragging,layout,height,onLookMode,seat}:{view:View,drag
  if(view==='top')return <><OrthographicCamera makeDefault position={[W/2,10,L/2]} up={[0,0,-1]} zoom={Math.min(size.width/4.5,size.height/6.5)} near={.01} far={50}/><OrbitControls key="top" target={[W/2,0,L/2]} enabled={!xr} enableRotate={false} enablePan={!dragging} enableZoom={!dragging} minZoom={55} maxZoom={350}/></>
  if(view==='first')return <><PerspectiveCamera makeDefault position={[1.35,1.65,4.02]} fov={74} near={.035} far={100}/>{!xr&&<FirstPerson onLookMode={onLookMode}/>}</>
  if(view==='webcam')return <><PerspectiveCamera makeDefault position={localPoint(layout.desk,-.20,height+.533,-.194)} fov={65} near={.025} far={50}/>{!xr&&<WebcamAim layout={layout} height={height}/>}</>
- if(view==='seat')return <SeatRig layout={layout} seat={seat}/>
+ if(view==='seat')return <SeatRig layout={layout} seat={seat} height={height}/>
  const v=views[view]
  return <><PerspectiveCamera makeDefault position={v.pos} fov={view==='orbit'?Math.min(78,46*Math.max(1,1.05/(size.width/size.height))):73} near={.03} far={100}/><OrbitControls key={view} target={v.target} enabled={!dragging&&!xr} enableDamping dampingFactor={.08} minDistance={.15} maxDistance={20} maxPolarAngle={Math.PI/2-.005}/></>
 }

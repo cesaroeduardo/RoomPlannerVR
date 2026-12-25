@@ -48,17 +48,18 @@ test('rack is no taller than the lowest desk setting and floating shelves are re
  const migrated=restoreLegacyLayout({version:3,layout:legacy});assert.deepEqual(migrated,DEFAULT_LAYOUT);assert.ok(!('shelves' in migrated))
 })
 
-test('chair cannot enter other furniture or rotate into the walls',async()=>{
+test('chair blocks real furniture, tucks below raised desktop, and cannot swing back through it',async()=>{
  const {moveChair,turnChair,chairCanTransition}=await import('./geometry.ts')
  const layout={...DEFAULT_LAYOUT,chair:{x:1.4,z:3.7,rotation:0}}
- const start=layout.chair
- const blocked=moveChair(layout,start,0,.9)
- assert.equal(blocked.z,start.z)
- const away=moveChair(DEFAULT_LAYOUT,DEFAULT_LAYOUT.chair,.12,0)
- assert.ok(away.x>DEFAULT_LAYOUT.chair.x)
- const nearWall={x:.34,z:3,rotation:0}
- assert.equal(chairCanTransition(layout,nearWall,{...nearWall,rotation:45}),false)
- assert.notEqual(turnChair(layout,nearWall,45).rotation,45)
+ const blocked=moveChair(layout,layout.chair,0,.9)
+ assert.ok(blocked.z<4.24)
+ const tucked=moveChair(DEFAULT_LAYOUT,DEFAULT_LAYOUT.chair,-.17,0,.90)
+ assert.ok(tucked.x<.75,'seat may occupy area under tabletop')
+ const turn=turnChair(DEFAULT_LAYOUT,tucked,0,.90)
+ assert.notEqual(turn.rotation,0,'back and arm geometry must not turn through tabletop')
+ const nearWall={x:.15,z:3,rotation:0}
+ assert.equal(chairCanTransition(layout,nearWall,{...nearWall,x:.05}),false)
+ const out=moveChair(DEFAULT_LAYOUT,tucked,.4,0,.90)
+ assert.ok(out.x>tucked.x)
 })
-
  test('old sofa placement is fitted to Anitta dimensions, other furniture unchanged',()=>{const old={...DEFAULT_LAYOUT,sofa:{...DEFAULT_LAYOUT.sofa,x:2.35}};const upgraded=parseLayout({version:4,layout:old}); assert.ok(inside('sofa',upgraded.sofa));assert.equal(upgraded.sofa.x,2.34);assert.deepEqual(upgraded.desk,old.desk)})
