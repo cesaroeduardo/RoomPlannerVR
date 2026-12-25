@@ -35,9 +35,15 @@ Sistema métrico: origem na quina superior esquerda interna (Noroeste), +X para 
 
 - `src/geometry.ts`: dimensões, posições precisas T1–T7, posições editáveis, validação e cálculo de distâncias.
 - `src/Room.tsx`: estrutura, câmeras, estrutura elétrica, luzes e interação.
-- `src/Furniture.tsx`: mobiliário paramétrico leve, sem carregar modelos da Unreal. A estante usa as dimensões 0,60 × 0,52 × 2,25 m observadas na estante modular do arquivo original, com dois gabinetes aproximados pelas dimensões 0,192 × 0,352 × 0,463 m do modelo PC.
-- `public/textures/marble-tile-texture.jpg`: cópia byte a byte do JPEG em `Assets3D/structure-office/textures/`, repetição 7.7 × 7.7, material branco sem tintura.
+- `src/Furniture.tsx`: mobiliário paramétrico leve, sem carregar modelos da Unreal. A estante usa a largura e profundidade de 0,60 × 0,52 m da estante modular do arquivo original, mas foi reduzida para 0,72 m de altura por pedido do proprietário, com estrutura aberta e dois gabinetes lado a lado (aproximados pelas dimensões 0,192 × 0,352 × 0,463 m do modelo PC).
+- `public/textures/marble-tile-texture.jpg`: cópia byte a byte do JPEG em `Assets3D/structure-office/textures/`, a imagem tem 4 × 4 lajotas de 60 cm; repetição calculada pela dimensão física de 2,40 m de cada lado, sem tintura.
 
 As dimensões dos itens e os acabamentos seguem o briefing. A aparência do panorama e do quadro é uma ilustração procedural; as demais peças são aproximações paramétricas, não reproduções de modelos comerciais. Nada em `Content/`, `Config/`, `RoomPlannerVR.uproject` ou `Assets3D/` precisa ser alterado.
 
 Interface inspirada nos tokens de superfície escura e botões neutros da TUFFUI; ícones Lucide.
+
+Madeira usa fotografia e mapa normal de carvalho; tecido, pintura e metal usam mapas procedurais de cor e relevo. Plantas têm folhas modeladas e instanciadas com textura fotográfica e recorte. Monitores com dimensões aproximadas de AW2523HF e RL2460HT, riser, Key Light e microfone com braço articulado. Referências dos monitores: Dell AW2523HF e ficha técnica BenQ RL2460HT.
+
+**Imagens de referência:** fotografia de Moraine Lake, Banff, [Calm waters between mountains](https://commons.wikimedia.org/wiki/File:Calm_waters_between_mountains_(Unsplash).jpg), CC0, recortada para o quadro e fundo de tela. Interface macOS: imagens ilustrativas de suporte Apple ([desktop](https://support.apple.com/en-euro/guide/mac-help/mh40612/27/mac/27) e [Finder](https://support.apple.com/guide/mac-help/organize-your-files-in-the-finder-mchle9f0a1b2/mac)), reduzidas e compostas para os monitores; não são capturas de tela do proprietário. Apple e macOS são marcas de seus titulares. Os screenshots são usados como referências visuais, não como conteúdo do próprio software.
+
+Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle van Heerden (difusa e normal); [Potted Plant 02](https://polyhaven.com/a/potted_plant_02), Rico Cilliers (folha recortada da textura original).

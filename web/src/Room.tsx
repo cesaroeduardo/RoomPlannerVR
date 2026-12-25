@@ -1,11 +1,11 @@
 import {useMemo,useRef,useState,type ReactNode} from 'react'
-import {useFrame,useThree,type ThreeEvent} from '@react-three/fiber'
+import {useFrame,useThree,useLoader,type ThreeEvent} from '@react-three/fiber'
 import {Html,Line,OrbitControls,OrthographicCamera,PerspectiveCamera,PointerLockControls,useTexture} from '@react-three/drei'
 import * as THREE from 'three'
 import {XR,XROrigin,useXR,createXRStore,useXRControllerLocomotion} from '@react-three/xr'
 import {Box,Furniture,landscapeTexture} from './Furniture'
 import HingedDoor from './HingedDoor'
-import {ROOM,ITEMS,OUTLETS,clearances,fit,snap,format,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
+import {ROOM,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
 export type View='orbit'|'top'|'north'|'south'|'west'|'east'|'first'
 export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
@@ -17,10 +17,10 @@ const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
 const palettes={project:{west:'#46433f',wall:'#817a71',ceil:'#e6e1d7'},original:{west:'#babbbd',wall:'#babbbd',ceil:'#e9edf4'}}
 function Floor(){
- const ground=useTexture(import.meta.env.BASE_URL+'textures/marble-tile-texture.jpg')
- const texture=useMemo(()=>{const t=ground.clone();t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(7.7,7.7);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.needsUpdate=true;return t},[ground])
+ const ground=useLoader(THREE.TextureLoader,import.meta.env.BASE_URL+'textures/marble-tile-texture.jpg')
+ const texture=useMemo(()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=2048;canvas.getContext('2d')!.drawImage(ground.image,0,0,2048,2048);const t=new THREE.CanvasTexture(canvas);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(...FLOOR_REPEAT);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.needsUpdate=true;return t},[ground])
  const geom=useMemo(()=>{const shape=new THREE.Shape();shape.moveTo(0,0);shape.lineTo(N,0);shape.lineTo(N,D);shape.lineTo(W,D);shape.lineTo(W,L);shape.lineTo(0,L);shape.closePath();const g=new THREE.ShapeGeometry(shape);const pos=g.attributes.position;const uv=g.attributes.uv;for(let i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)/W,pos.getY(i)/L);g.rotateX(Math.PI/2);g.computeVertexNormals();return g},[])
- return <group><mesh geometry={geom} receiveShadow><meshStandardMaterial map={texture} color="#ffffff" side={THREE.DoubleSide} roughness={.78}/></mesh><Box p={[N/2,-.127,D/2]} s={[N,.25,D]} c="#77746e"/><Box p={[W/2,-.127,(L+D)/2]} s={[W,.25,L-D]} c="#77746e"/></group>
+ return <group><mesh geometry={geom} receiveShadow><meshStandardMaterial map={texture} color="#ffffff" side={THREE.DoubleSide} roughness={.55}/></mesh><Box p={[N/2,-.127,D/2]} s={[N,.25,D]} c="#77746e"/><Box p={[W/2,-.127,(L+D)/2]} s={[W,.25,L-D]} c="#77746e"/></group>
 }
 function Window({open}:{open:boolean}){
  const x=WI.x+WI.width/2,y=WI.bottom+WI.height/2
@@ -37,11 +37,11 @@ function Window({open}:{open:boolean}){
 function Door({open}:{open:boolean}){
  const x=DO.x+DO.width,y=DO.height/2, z=L-.012
  return <group>
- {[DO.x,DO.x+DO.width].map(k=><Box key={k} p={[k,y,L-.01]} s={[.038,DO.height,.12]} c="#785539"/>)}
- <Box p={[DO.x+DO.width/2,DO.height,L-.01]} s={[DO.width+.053,.038,.12]} c="#785539"/>
+ {[DO.x,DO.x+DO.width].map(k=><Box key={k} p={[k,y,L-.01]} s={[.038,DO.height,.12]} c="#785539" surface="wood"/>)}
+ <Box p={[DO.x+DO.width/2,DO.height,L-.01]} s={[DO.width+.053,.038,.12]} c="#785539" surface="wood"/>
  <HingedDoor name="room-door-hinge" position={[x,0,z]} angle={open?-Math.PI/2:0} seconds={open?.56:.44}>
- <Box p={[-DO.width/2,.018+y,0]} s={[DO.width-.034,DO.height-.045,.043]} c="#a87445" r={.004}/>
- <Box p={[-DO.width/2,.03+y,-.024]} s={[DO.width-.105,DO.height-.14,.006]} c="#b38354"/>
+ <Box p={[-DO.width/2,.018+y,0]} s={[DO.width-.034,DO.height-.045,.043]} c="#a87445" r={.004} surface="wood"/>
+ <Box p={[-DO.width/2,.03+y,-.024]} s={[DO.width-.105,DO.height-.14,.006]} c="#b38354" surface="wood"/>
  <Box p={[-DO.width+.12,1.02,-.043]} s={[.11,.025,.032]} c="#171717" r={.009}/>
  <Box p={[-DO.width+.12,1.02,.043]} s={[.11,.025,.032]} c="#171717" r={.009}/>
  </HingedDoor></group>
@@ -53,31 +53,31 @@ function Architecture({p,visible,ceiling}:{p:SceneProps,visible:Record<Side,bool
  const c=palettes[p.palette], a=WI.x, b=a+WI.width, da=DO.x,db=da+DO.width
  return <group>
  <Floor/>
- <Wall side="Oeste" visible={visible}><Box p={[-T/2,H/2,L/2]} s={[T,H,L+2*T]} c={c.west}/></Wall>
+ <Wall side="Oeste" visible={visible}><Box p={[-T/2,H/2,L/2]} s={[T,H,L+2*T]} c={c.west} surface="paint"/></Wall>
  <Wall side="Norte" visible={visible}>
- <Box p={[(a-T)/2,H/2,-T/2]} s={[a+T,H,T]} c={c.wall}/>
- <Box p={[(b+N+T)/2,H/2,-T/2]} s={[N+T-b,H,T]} c={c.wall}/>
- <Box p={[(a+b)/2,WI.bottom/2,-T/2]} s={[WI.width,WI.bottom,T]} c={c.wall}/>
- <Box p={[(a+b)/2,(WI.bottom+WI.height+H)/2,-T/2]} s={[WI.width,H-WI.bottom-WI.height,T]} c={c.wall}/>
+ <Box p={[(a-T)/2,H/2,-T/2]} s={[a+T,H,T]} c={c.wall} surface="paint"/>
+ <Box p={[(b+N+T)/2,H/2,-T/2]} s={[N+T-b,H,T]} c={c.wall} surface="paint"/>
+ <Box p={[(a+b)/2,WI.bottom/2,-T/2]} s={[WI.width,WI.bottom,T]} c={c.wall} surface="paint"/>
+ <Box p={[(a+b)/2,(WI.bottom+WI.height+H)/2,-T/2]} s={[WI.width,H-WI.bottom-WI.height,T]} c={c.wall} surface="paint"/>
  <Window open={p.blind}/>
- <Box p={[(N+W+T)/2,H/2,D-T/2]} s={[W+T-N,H,T]} c={c.wall}/>
+ <Box p={[(N+W+T)/2,H/2,D-T/2]} s={[W+T-N,H,T]} c={c.wall} surface="paint"/>
  </Wall>
  <Wall side="Leste" visible={visible}>
- <Box p={[N+T/2,H/2,(D-T)/2]} s={[T,H,D+T]} c={c.wall}/>
- <Box p={[W+T/2,H/2,(D+L+T)/2]} s={[T,H,L+T-D]} c={c.wall}/>
+ <Box p={[N+T/2,H/2,(D-T)/2]} s={[T,H,D+T]} c={c.wall} surface="paint"/>
+ <Box p={[W+T/2,H/2,(D+L+T)/2]} s={[T,H,L+T-D]} c={c.wall} surface="paint"/>
  </Wall>
  <Wall side="Sul" visible={visible}>
- <Box p={[(da-T)/2,H/2,L+T/2]} s={[da+T,H,T]} c={c.wall}/>
- <Box p={[(db+W+T)/2,H/2,L+T/2]} s={[W+T-db,H,T]} c={c.wall}/>
- <Box p={[(da+db)/2,(DO.height+H)/2,L+T/2]} s={[DO.width,H-DO.height,T]} c={c.wall}/>
+ <Box p={[(da-T)/2,H/2,L+T/2]} s={[da+T,H,T]} c={c.wall} surface="paint"/>
+ <Box p={[(db+W+T)/2,H/2,L+T/2]} s={[W+T-db,H,T]} c={c.wall} surface="paint"/>
+ <Box p={[(da+db)/2,(DO.height+H)/2,L+T/2]} s={[DO.width,H-DO.height,T]} c={c.wall} surface="paint"/>
  <Door open={p.door}/>
  </Wall>
  {/* Ceiling perimeter bottom H; central lowered surface bottom B. */}
  <group visible={ceiling}>
- <Box p={[N/2,H+.035,D/2]} s={[N,.07,D]} c={c.ceil}/>
- <Box p={[W/2,H+.035,(D+L)/2]} s={[W,.07,L-D]} c={c.ceil}/>
- <Box p={[N/2,B+.025,(.15+D)/2]} s={[N-.3,.05,D-.15]} c={c.ceil}/>
- <Box p={[W/2,B+.025,(D+L-.15)/2]} s={[W-.3,.05,L-D-.15]} c={c.ceil}/>
+ <Box p={[N/2,H+.035,D/2]} s={[N,.07,D]} c={c.ceil} surface="paint"/>
+ <Box p={[W/2,H+.035,(D+L)/2]} s={[W,.07,L-D]} c={c.ceil} surface="paint"/>
+ <Box p={[N/2,B+.025,(.15+D)/2]} s={[N-.3,.05,D-.15]} c={c.ceil} surface="paint"/>
+ <Box p={[W/2,B+.025,(D+L-.15)/2]} s={[W-.3,.05,L-D-.15]} c={c.ceil} surface="paint"/>
  </group>
  {ceiling&&p.view!=='top'&&<Box p={[ROOM.light.x,B-.014,ROOM.light.z]} s={[.42,.025,.42]} c="#f5e9d2" em={p.light==='night'?2.6:1.2} r={.005}/>}
  </group>

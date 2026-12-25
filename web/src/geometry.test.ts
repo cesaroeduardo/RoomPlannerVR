@@ -24,7 +24,7 @@ test('stagger and reversal preserve current angle and settle closed',()=>{
 })
 import {restoreLegacyLayout,LAYOUT_VERSION} from './geometry.ts'
 test('uploaded arrangement is the new default with a rack in the west wall gap',()=>{
- assert.equal(LAYOUT_VERSION,2);assert.equal(DEFAULT_LAYOUT.desk.z,1.8);assert.equal(DEFAULT_LAYOUT.chair.z,1.75);assert.equal(DEFAULT_LAYOUT.sofa.z,1.8)
+ assert.equal(LAYOUT_VERSION,3);assert.equal(DEFAULT_LAYOUT.desk.z,1.8);assert.equal(DEFAULT_LAYOUT.chair.z,1.75);assert.equal(DEFAULT_LAYOUT.sofa.z,1.8)
  assert.equal(DEFAULT_LAYOUT.table.z,3);assert.equal(DEFAULT_LAYOUT.ac.z,1.9000000000000001);assert.ok(inside('pcRack',DEFAULT_LAYOUT.pcRack))
 })
 test('version 1 imports preserve positions and supply missing new rack',()=>{
@@ -34,3 +34,11 @@ test('version 1 imports preserve positions and supply missing new rack',()=>{
  assert.equal(upgraded.desk.z,1.85);assert.deepEqual(upgraded.pcRack,pcRack);assert.deepEqual(restoreLegacyLayout({version:1,layout:old}),upgraded)
  assert.throws(()=>parseLayout({version:2,layout:old}))
 })
+import {FLOOR_TILE_METERS,FLOOR_TEXTURE_TILES,FLOOR_REPEAT,ROOM as measuredRoom} from './geometry.ts'
+test('four tiles in the source image each span exactly 60 cm',()=>{
+ assert.equal(FLOOR_TEXTURE_TILES,4)
+ assert.ok(Math.abs(measuredRoom.width/FLOOR_REPEAT[0]/4-FLOOR_TILE_METERS)<1e-9)
+ assert.ok(Math.abs(measuredRoom.length/FLOOR_REPEAT[1]/4-FLOOR_TILE_METERS)<1e-9)
+})
+
+test('rack is no taller than the lowest desk setting and shelves are centered',()=>{assert.equal(ITEMS.find(i=>i.id==='pcRack')!.height,.72);assert.equal(DEFAULT_LAYOUT.shelves.z,DEFAULT_LAYOUT.desk.z);const old={...DEFAULT_LAYOUT,shelves:{...DEFAULT_LAYOUT.shelves,z:2.13}};assert.equal(restoreLegacyLayout({version:2,layout:old}).shelves.z,DEFAULT_LAYOUT.desk.z)})
