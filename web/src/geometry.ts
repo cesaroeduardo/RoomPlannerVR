@@ -23,7 +23,7 @@ export const ITEMS:{id:ItemId,name:string,width:number,depth:number,height:numbe
 {id:'sofa',name:'Sofá-cama Anitta',width:1.88,depth:.92,height:.90},
 {id:'table',name:'Mesa lateral',width:.42,depth:.42,height:.52},
 {id:'lamp',name:'Luminária de piso',width:.28,depth:.28,height:1.6},
-{id:'picture',name:'Quadro',width:1.6,depth:.038,height:1},
+{id:'picture',name:'Quadro',width:1.6,depth:.038,height:.8},
 {id:'ac',name:'Ar-condicionado',width:1,depth:.21,height:.29},
 {id:'pcRack',name:'Estante dos dois computadores',width:.60,depth:.52,height:.72}]
 const PREVIOUS_DEFAULT:Omit<Layout,'pcRack'>={
