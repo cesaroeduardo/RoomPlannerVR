@@ -63,3 +63,4 @@ Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle va
 - A postura de descanso do Poco usa uma curva de comprimento preservado da coluna, calculada na geometria para se enrolar, recolher as patas, manter a cabeça naturalmente apoiada e as patas recolhidas; ele se espreguiça antes de sair. O stand grafite dos monitores e as respectivas câmeras foram elevados em 3 cm.
 - A estante aberta dos PCs inclui um roteador Huawei Wi-Fi 6 preto inspirado no AX3 (quatro antenas). A mesa inclui uma Echo Dot cinza de 3ª geração, no canto traseiro direito.
 - iPad Pro a 75° do tampo, com suporte independente apoiado na mesa.
+- Gabinete esquerdo com vidro temperado lateral translúcido, placa RTX 3060 Ti de referência, dois pentes Fury, placa-mãe e cooler líquido AIO com mangueiras/radiador.

@@ -98,15 +98,73 @@ export function landscapeTexture(){
  for(let j=0;j<5;j++){ctx.fillStyle=['#8d8589','#77737b','#575965','#414650','#2e353d'][j];ctx.beginPath();ctx.moveTo(0,320);for(let x=0;x<=512;x+=32){let y=134+j*30+Math.sin(x*.018+j*2)*23+Math.sin(x*.047+j)*12;ctx.lineTo(x,y)}ctx.lineTo(512,320);ctx.closePath();ctx.fill()}
  const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;return t
 }
+function ComponentLabel({p,w,h,text,color='#d5dbdc'}:{p:Vec,w:number,h:number,text:string,color?:string}){
+ const texture=useMemo(()=>{const cv=document.createElement('canvas');cv.width=512;cv.height=96;const ctx=cv.getContext('2d')!;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 68px sans-serif';ctx.fillStyle=color;ctx.fillText(text,256,48,495);const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;return t},[text,color])
+ useEffect(()=>()=>texture.dispose(),[texture])
+ return <mesh position={p} rotation={[0,-Math.PI/2,0]}><planeGeometry args={[w,h]}/><meshStandardMaterial map={texture} transparent roughness={.65} depthWrite={false}/></mesh>
+}
+function CaseFan({p,r=.045,rotation=[0,0,0]}:{p:Vec,r?:number,rotation?:Vec}){
+ return <group position={p} rotation={rotation}>
+ <mesh rotation={[-Math.PI/2,0,0]}><ringGeometry args={[r*.80,r,30]}/><meshStandardMaterial color="#44474c" roughness={.8} side={THREE.DoubleSide}/></mesh>
+ {Array.from({length:7},(_,i)=><group key={i} rotation={[0,i*Math.PI*2/7,0]}><Box p={[r*.46,0,0]} s={[r*.66,.003,r*.23]} c="#303438" rot={[0,.34,0]} r={.001}/></group>)}
+ <Cylinder p={[0,0,0]} top={r*.25} bottom={r*.25} h={.006} c="#35383b"/>
+ </group>
+}
+function CoolantTube({points}:{points:Vec[]}){
+ const geom=useMemo(()=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),28,.0052,8,false),[points])
+ useEffect(()=>()=>geom.dispose(),[geom])
+ return <mesh geometry={geom}><meshStandardMaterial color="#222327" roughness={.85}/></mesh>
+}
+function GlassComputer(){
+ return <group name="PC esquerdo · RTX 3060 Ti e water cooler">
+ {/* Real case envelope and removable tempered glass on the left side. */}
+ <Box p={[.089,.2315,0]} s={[.014,.463,.352]} c="#232426" r={.003}/>
+ <Box p={[0,.009,0]} s={[.188,.018,.352]} c="#232426" r={.003}/>
+ <Box p={[0,.454,0]} s={[.188,.018,.352]} c="#252629" r={.003}/>
+ <Box p={[0,.2315,-.169]} s={[.188,.427,.014]} c="#1b1c1e"/>
+ <Box p={[0,.232,.172]} s={[.188,.443,.014]} c="#202123" r={.006}/>
+ <Box p={[0,.095,0]} s={[.171,.122,.335]} c="#242527" r={.004}/>
+ {Array.from({length:9},(_,i)=><Box key={i} p={[0,.12+i*.029,.181]} s={[.126,.004,.002]} c="#414244"/>)}
+ <Box p={[-.058,.426,.182]} s={[.012,.006,.003]} c="#c9d3e7" em={.32} r={.002}/>
+ {/* Motherboard and VRM. Components face the transparent left panel. */}
+ <Box p={[.069,.278,-.022]} s={[.003,.275,.265]} c="#31343b"/>
+ <Box p={[.063,.399,-.070]} s={[.011,.038,.125]} c="#515359"/>
+ <Box p={[.064,.330,-.126]} s={[.010,.085,.024]} c="#4a4c50"/>
+ {Array.from({length:6},(_,i)=><Box key={i} p={[.065,.245-i*.009,-.122]} s={[.004,.004,.025]} c="#55585b"/>)}
+ {/* Two DDR4 HyperX Fury style DIMMs. */}
+ {[.035,.052].map((z,i)=><group key={z}><Box p={[.045,.329,z]} s={[.037,.128,.010]} c="#292b2f" r={.002}/><Box p={[.031,.331,z]} s={[.004,.117,.008]} c="#55585c"/><Box p={[.029,.370,z]} s={[.002,.044,.007]} c="#c9cdd1"/><Box p={[.055,.386,z]} s={[.026,.006,.010]} c="#151618"/></group>)}
+ {/* GPU: dual-fan RTX 3060 Ti reference-size shroud, backplate, heatsink, PCI bracket. */}
+ <Box p={[.003,.191,-.012]} s={[.128,.043,.246]} c="#222428" r={.006}/>
+ <Box p={[.003,.215,-.012]} s={[.124,.005,.244]} c="#44464a"/>
+ <Box p={[-.059,.193,-.012]} s={[.004,.030,.226]} c="#313337"/>
+ <ComponentLabel p={[-.062,.196,-.012]} w={.185} h={.016} text="GEFORCE RTX"/>
+ <ComponentLabel p={[-.062,.180,.055]} w={.065} h={.010} text="3060 Ti" color="#a7c56d"/>
+ {[-.072,.048].map(z=><CaseFan key={z} p={[.007,.167,z]} r={.045} rotation={[Math.PI,0,0]}/>)}
+ <Box p={[.005,.192,-.143]} s={[.122,.034,.008]} c="#626569"/>
+ {/* AIO pump on the CPU, two hoses to the radiator and top case fans. */}
+ <Cylinder p={[.043,.325,-.035]} top={.035} bottom={.035} h={.034} c="#16171a" rot={[0,0,Math.PI/2]}/>
+ <Cylinder p={[.024,.325,-.035]} top={.027} bottom={.027} h={.002} c="#777c82" rot={[0,0,Math.PI/2]}/>
+ <Cylinder p={[.022,.325,-.035]} top={.022} bottom={.022} h={.003} c="#272a30" rot={[0,0,Math.PI/2]}/>
+ <CoolantTube points={[[.030,.351,-.035],[.012,.396,-.064],[-.01,.422,-.09],[-.015,.434,-.135]]}/>
+ <CoolantTube points={[[.028,.347,-.014],[.005,.391,-.015],[-.022,.423,-.050],[-.031,.434,-.124]]}/>
+ <Box p={[0,.435,-.026]} s={[.144,.020,.258]} c="#282a2c" r={.002}/>
+ {[-.089,.032].map(z=><CaseFan key={z} p={[0,.421,z]} r={.052} rotation={[Math.PI,0,0]}/>)}
+ <CaseFan p={[0,.343,-.158]} r={.045} rotation={[Math.PI/2,0,0]}/>
+ {/* Four slender trim edges, screws, and translucent side panel. */}
+ {[-.167,.167].map(z=><Box key={z} p={[-.094,.2315,z]} s={[.006,.440,.014]} c="#1e2022"/>)}
+ {[.026,.437].map(y=><Box key={y} p={[-.094,y,0]} s={[.006,.019,.339]} c="#1d1e20"/>)}
+ <mesh position={[-.097,.232,0]}><boxGeometry args={[.003,.411,.325]}/><meshPhysicalMaterial color="#a3b3c0" transparent opacity={.14} roughness={.18} metalness={.07} depthWrite={false}/></mesh>
+ {[-.151,.151].flatMap(z=>[.041,.422].map(y=><Cylinder key={y+','+z} p={[-.099,y,z]} top={.0035} bottom={.0035} h={.002} c="#696d72" rot={[0,0,Math.PI/2]}/>))}
+ </group>
+}
 function ComputerTower({p,variant=0}:{p:Vec,variant?:number}){
- // Approximately 19.2 × 35.2 × 46.3 cm, based on the original PC asset case dimensions.
  return <group position={p}>
- <Box p={[0,.2315,0]} s={[.192,.463,.352]} c={variant?'#262626':'#18191a'} r={.012}/>
+ {variant===0?<GlassComputer/>:<><Box p={[0,.2315,0]} s={[.192,.463,.352]} c="#262626" r={.012}/>
  <Box p={[0,.232,.178]} s={[.175,.445,.009]} c="#1b1b1c" r={.006}/>
  {Array.from({length:10},(_,i)=><Box key={i} p={[0,.10+i*.027,.184]} s={[.116,.004,.002]} c="#414141"/>)}
  <Box p={[.058,.426,.184]} s={[.020,.009,.004]} c="#77797b" r={.002}/>
  <Box p={[-.058,.426,.185]} s={[.012,.006,.003]} c="#dddddd" em={.3} r={.002}/>
- <Box p={[.098,.24,0]} s={[.003,.36,.275]} c="#303235" r={.001}/>
+ <Box p={[.098,.24,0]} s={[.003,.36,.275]} c="#303235" r={.001}/></>}
  {[-.06,.06].map(x=><Box key={x} p={[x,.008,-.005]} s={[.028,.015,.30]} c="#111111" r={.003}/>)}
  </group>
 }
