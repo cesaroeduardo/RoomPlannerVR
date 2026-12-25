@@ -235,8 +235,8 @@ function World(p:SceneProps){
  // Manual cutaway hides all walls, except when entering VR or first person.
  const showRoof=!!xr||(p.view!=='top'&&(none||(!all&&roof)))
  return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging} layout={p.layout} height={p.height} onLookMode={p.onLookMode} seat={seat}/><Lighting mode={p.light}/><Architecture p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
- {p.palette==='original'?<BeforeFurniture light={colors[p.light].warm}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/>)}
- <OfficeDog requested={p.door} sofa={p.palette==='original'?{x:1.704,z:4.013,rotation:0}:p.layout.sofa} desk={p.palette==='original'?{x:2.3455,z:1.6134,rotation:270}:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>
+ {p.palette==='original'?<BeforeFurniture light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/>)}
+ <OfficeDog requested={p.door} sofa={p.palette==='original'?{x:1.77,z:3.72,rotation:0}:p.layout.sofa} desk={p.palette==='original'?{x:2.425,z:1.6134,rotation:270}:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>
  {!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
  <Electrical top={p.view==='top'&&!xr} labels={p.outlets&&!xr} visible={visible}/>
  {!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}

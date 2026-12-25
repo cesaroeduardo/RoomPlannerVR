@@ -1,5 +1,5 @@
 import {useMemo} from 'react'
-import {useGLTF,useTexture} from '@react-three/drei'
+import {useGLTF} from '@react-three/drei'
 import * as THREE from 'three'
 import {Box,Furniture} from './Furniture'
 import type {Vec} from './geometry'
@@ -12,36 +12,29 @@ function SourceModel({name,position,rotation=0,center=false,color,scale=[1,1,1]}
  const model=useMemo(()=>{const copy=scene.clone(true);copy.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;o.material=new THREE.MeshStandardMaterial({color,roughness:.72})}});if(center){const b=new THREE.Box3().setFromObject(copy),c=b.getCenter(new THREE.Vector3());copy.position.sub(new THREE.Vector3(c.x,b.min.y,c.z))}return copy},[scene,color,center])
  return <group position={position} rotation={[0,rotation,0]} scale={scale}><primitive object={model}/></group>
 }
-export default function BeforeFurniture({light}:{light:number}){
- const screen=useTexture(import.meta.env.BASE_URL+'textures/mac-desktop.jpg');screen.colorSpace=THREE.SRGBColorSpace
+export default function BeforeFurniture({light,height,onHeight,keyLightOn,keyLightBrightness,keyLightTemperature}:{light:number,height:number,onHeight:(n:number)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number}){
  return <group name="before-original-NewRoom2">
- <group position={[2.3455,0,1.6134]} rotation={[0,-Math.PI/2,0]}>
- <Box p={[0,.706,0]} s={[1.40,.048,.70]} c="#aa8564" surface="wood"/>
- {[-.61,.61].map(x=><group key={x}>{[-.28,.28].map(z=><Box key={z} p={[x,.35,z]} s={[.048,.70,.048]} c="#262626" surface="metal"/>)}</group>)}
- <Box p={[0,.735,.15]} s={[.73,.008,.29]} c="#252525" surface="fabric" r={.005}/>
- <Box p={[-.095,.75,.15]} s={[.43,.021,.125]} c="#2b2b2b" r={.005}/>
- <Box p={[.24,.752,.15]} s={[.065,.035,.10]} c="#313131" r={.025}/>
+ {/* Owner confirmed that the equipment is identical, only relocated to the east wall. */}
+ <group position={[2.425,0,1.6134]} rotation={[0,-Math.PI/2,0]}>
+ <Furniture id="desk" height={height} onHeight={onHeight} doors={false} light={light} keyLightOn={keyLightOn} keyLightBrightness={keyLightBrightness} keyLightTemperature={keyLightTemperature}/>
  </group>
- <SourceModel name="table-support" position={[2.4355,.745,1.5987]} rotation={0} color="#3a3a39"/>
- <group position={[2.4255,1.045,1.4887]} rotation={[0,-Math.PI/2,0]}>
- <Box p={[0,.04,0]} s={[.4697,.29,.054]} c="#191919" r={.008}/>
- <mesh position={[0,.045,.028]}><planeGeometry args={[.444,.257]}/><meshStandardMaterial map={screen} emissiveMap={screen} emissive="#ffffff" emissiveIntensity={.28}/></mesh>
- <Box p={[0,-.143,-.018]} s={[.038,.10,.042]} c="#202020"/>
- <Box p={[0,-.19,.015]} s={[.21,.018,.20]} c="#202020" r={.006}/>
+ <group position={[1.9426,0,1.5658]} rotation={[0,Math.PI/2,0]}><Furniture id="chair" height={height} doors={false} light={light}/></group>
+ {/* Original living-room layout: compact L-shaped chaise facing the rack/TV. */}
+ <group name="Sofá em L original" position={[1.77,0,3.72]}>
+ <Box p={[0,.17,0]} s={[1.62,.34,.74]} c="#a69c91" r={.075} surface="fabric"/>
+ <Box p={[.49,.17,.43]} s={[.64,.34,.66]} c="#a69c91" r={.075} surface="fabric"/>
+ <Box p={[-.37,.37,.045]} s={[.66,.17,.56]} c="#b8aea0" r={.065} surface="fabric"/>
+ <Box p={[.13,.37,.045]} s={[.32,.17,.56]} c="#b8aea0" r={.06} surface="fabric"/>
+ <Box p={[.49,.37,.32]} s={[.58,.17,.99]} c="#b8aea0" r={.065} surface="fabric"/>
+ {[-.47,.02,.49].map(x=><Box key={x} p={[x,.64,-.27]} s={[.49,.43,.19]} c="#b8aea0" r={.075} surface="fabric"/>)}
+ <Box p={[-.755,.37,0]} s={[.11,.49,.71]} c="#a69c91" r={.05} surface="fabric"/>
+ <Box p={[.755,.37,.12]} s={[.11,.49,.95]} c="#a69c91" r={.05} surface="fabric"/>
  </group>
- <group position={[1.9426,0,1.5658]} rotation={[0,Math.PI/2,0]}><Furniture id="chair" height={.73} doors={false} light={light}/></group>
- <group position={[1.704,0,4.013]} rotation={[0,0,0]}>
- <Box p={[0,.16,0]} s={[1.18,.32,.67]} c="#a69c91" r={.08} surface="fabric"/>
- <Box p={[0,.36,.025]} s={[.96,.17,.52]} c="#b8aea0" r={.07} surface="fabric"/>
- <Box p={[0,.63,-.23]} s={[.95,.44,.20]} c="#b8aea0" r={.07} surface="fabric"/>
- {[-.53,.53].map(x=><Box key={x} p={[x,.36,0]} s={[.12,.50,.65]} c="#a69c91" r={.05} surface="fabric"/>)}
- </group>
- <SourceModel name="estante" position={[1.12,0,.30]} rotation={Math.PI/2} scale={[.46,.39,.83]} center color="#a9a49d"/>
  <SourceModel name="television-panel" position={[1.974,.845,4.703]} rotation={-Math.PI/2} color="#a8947e"/>
- <group position={[1.924,0,.183]}>
- {[-.14,.14].flatMap(x=>[-.115,.115].map(z=><Box key={x+','+z} p={[x,.61,z]} s={[.018,1.22,.018]} c="#353535"/>))}
- {[.035,.40,.77,1.22].map(y=><Box key={y} p={[0,y,0]} s={[.306,.025,.251]} c="#9a8069" surface="wood"/>)}
- <Box p={[0,1.10,0]} s={[.22,.20,.22]} c="#efe1c4" em={light*.9} r={.01}/>
+ <group name="TV original no rack" position={[1.974,1.54,4.643]} rotation={[0,Math.PI,0]}>
+ <Box p={[0,0,0]} s={[1.06,.608,.046]} c="#1d1e20" r={.007}/>
+ <Box p={[0,.002,.025]} s={[1.025,.574,.004]} c="#15191e" r={.002}/>
+ <Box p={[0,-.294,.028]} s={[.018,.002,.001]} c="#808387"/>
  </group>
  </group>
 }

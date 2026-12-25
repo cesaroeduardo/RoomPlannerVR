@@ -64,3 +64,5 @@ Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle va
 - A estante aberta dos PCs inclui um roteador Huawei Wi-Fi 6 preto inspirado no AX3 (quatro antenas). A mesa inclui uma Echo Dot cinza de 3ª geração, no canto traseiro direito.
 - iPad Pro a 75° do tampo, com suporte independente apoiado na mesa.
 - Gabinete esquerdo com vidro temperado lateral translúcido, placa RTX 3060 Ti de referência, dois pentes Fury, placa-mãe e cooler líquido AIO com mangueiras/radiador.
+- Antes: sofá em L próximo do rack com TV, sem caixas temporárias junto à janela. A mesa elétrica, todos os acessórios no tampo e a cadeira são os mesmos componentes do Depois, relocados para a parede leste.
+- Ao trocar Antes/Depois, Poco recalcula instantaneamente seu percurso e ponto de descanso no sofá correspondente, inclusive quando já está deitado.

@@ -49,9 +49,10 @@ type Waypoint={t:number,p:Vec}
 const front=(p:Pose,d:number,y=0):Vec=>[p.x+Math.sin(p.rotation*Math.PI/180)*d,y,p.z+Math.cos(p.rotation*Math.PI/180)*d]
 function route(sofa:Pose,before:boolean):Waypoint[]{
  const edge=before?.42:.56,seat=before?.445:.44
- const corner=before?-.29:-.58,a=sofa.rotation*Math.PI/180
+ const corner=before?-.46:-.58,a=sofa.rotation*Math.PI/180
  const shift=(p:Vec):Vec=>[p[0]+Math.cos(a)*corner,p[1],p[2]-Math.sin(a)*corner]
  const close=shift(front(sofa,edge)),on=shift(front(sofa,.045,seat))
+ if(before)return [{t:0,p:[.49,0,5.18]},{t:1.5,p:[.49,0,4.42]},{t:3.0,p:[.68,0,3.82]},{t:4.5,p:[.70,0,3.05]},{t:5.3,p:[.74,0,4.20]},{t:6,p:close},{t:6.65,p:on},{t:9.5,p:on},{t:10.15,p:close},{t:11.8,p:[.74,0,4.20]},{t:13.1,p:[.68,0,3.82]},{t:14.5,p:[.49,0,4.42]},{t:16,p:[.49,0,5.18]}]
  return [{t:0,p:[.49,0,5.18]},{t:1.5,p:[.49,0,4.42]},{t:3.0,p:[.94,0,3.57]},{t:4.5,p:[1.38,0,2.94]},{t:6,p:close},{t:6.65,p:on},{t:9.5,p:on},{t:10.15,p:close},{t:11.8,p:[1.38,0,2.94]},{t:13.1,p:[.94,0,3.57]},{t:14.5,p:[.49,0,4.42]},{t:16,p:[.49,0,5.18]}]
 }
 function sample(points:Waypoint[],t:number){
@@ -68,10 +69,13 @@ function sample(points:Waypoint[],t:number){
 }
 export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{requested:boolean,sofa:Pose,desk:Pose,before:boolean,onOccupied:(v:boolean)=>void}){
  const root=useRef<THREE.Group>(null),body=useRef<THREE.Group>(null),lying=useRef(0),legs=useRef<(THREE.Group|null)[]>([]),tail=useRef<THREE.Group>(null),head=useRef<THREE.Group>(null),collar=useRef<THREE.Mesh>(null),eyes=useRef<(THREE.Group|null)[]>([])
- const state=useRef({active:false,t:0,delay:.72,dir:1,exitPause:0,points:route(sofa,before)})
+ const state=useRef({active:false,t:0,delay:.72,dir:1,exitPause:0,routeKey:'',points:route(sofa,before)})
  const tailGeo=useMemo(()=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(0,.02,-.045),new THREE.Vector3(.012,.062,-.102),new THREE.Vector3(.030,.092,-.178)]),14,.012,8,false),[])
  useFrame((_,dt)=>{
   const q=state.current,g=root.current;if(!g)return;dt=Math.min(dt,.08)
+  const routeKey=[before,sofa.x,sofa.z,sofa.rotation].join(':')
+  const changed=q.routeKey!==routeKey
+  if(changed){q.routeKey=routeKey;q.points=route(sofa,before);if(q.active&&requested&&q.t>=6.65&&q.t<9.5)q.t=8.7}
   if(!q.active){g.visible=false;if(!requested){q.delay=.72;return}q.delay-=dt;if(q.delay>0)return;q.active=true;q.t=0;q.dir=1;q.exitPause=0;q.points=route(sofa,before);onOccupied(true)}
   if(!requested){
    // Uncurl and lift the head before jumping down, rather than sliding off the sofa.
@@ -86,7 +90,7 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{reque
   if(q.t<=0&&q.dir<0||q.t>=16){q.active=false;q.delay=.72;g.visible=false;onOccupied(false);return}
   const v=sample(q.points,q.t),walk=Math.hypot(v.dx,v.dz)>.01,resting=v.rest&&requested
   g.visible=true;g.position.copy(v.p);if(walk&&!v.jump)g.position.y+=Math.abs(Math.sin(q.t*15))*.012;g.rotation.x=THREE.MathUtils.lerp(g.rotation.x,v.jump?Math.sin(Math.PI*v.u)*-.18:0,Math.min(1,dt*12))
-  if(walk||v.rest){const angle=resting?Math.atan2(desk.x-v.p.x,desk.z-v.p.z)-1.69*lying.current:v.rest?Math.atan2(q.points[7].p[0]-v.p.x,q.points[7].p[2]-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<.1)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
+  if(walk||v.rest){const angle=resting?Math.atan2(desk.x-v.p.x,desk.z-v.p.z)-1.69*lying.current:v.rest?Math.atan2(q.points.find(w=>w.t===10.15)!.p[0]-v.p.x,q.points.find(w=>w.t===10.15)!.p[2]-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<.1||changed)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
   lying.current=THREE.MathUtils.lerp(lying.current,resting?1:0,Math.min(1,dt*6));const lie=lying.current
   if(body.current)body.current.position.y=-.067*lie
   for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-.65*Math.sin(Math.PI*v.u):walk?Math.sin(phase)*.48:0,baseX=i<2?-.052:.052,baseZ=i%2===0?.142:-.165,bent=blendCurl(baseX,baseZ,lie);leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.32:1.22)*lie,Math.min(1,dt*20));leg.rotation.y=bent.angle+(i<2?.24:-.24)*lie;leg.position.set(bent.x,.145-.065*lie+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0),bent.z)}
