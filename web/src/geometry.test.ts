@@ -71,3 +71,12 @@ import {newSceneStates,changeSceneControl,allCabinetDoors,CABINET_KEYS} from './
 test('scene interactions and sidebar share independent light, display and cabinet states',()=>{const initial=newSceneStates();const s=changeSceneControl(initial,'monitorMain');assert.equal(s.monitorMain,false);assert.equal(s.monitorSecondary,true);const d=changeSceneControl(s,'cabinet2');assert.equal(d.cabinet2,true);assert.equal(d.cabinet0,false);assert.ok(CABINET_KEYS.every(k=>allCabinetDoors(d,true)[k]));assert.equal(changeSceneControl(d,'roomDoor').roomDoor,true);assert.equal(changeSceneControl(d,'ceiling',false).ceiling,false);assert.equal(initial.ceiling,true)})
 import {advanceBlind,blindSlatDistance,blindTransmission,SLAT_COUNT,CLOSED_TILT} from './blindMotion.ts'
 test('blind rotates closed only at the bottom and opens before lifting',()=>{let m={lift:1,tilt:0};for(let i=0;i<180;i++){m=advanceBlind(m,0,1/60);if(m.lift>0)assert.equal(m.tilt,0)}assert.equal(m.lift,0);assert.ok(m.tilt>CLOSED_TILT-.01);const dark=blindTransmission(m.lift,m.tilt);const start=m;for(let i=0;i<180;i++){m=advanceBlind(m,1,1/60);if(m.tilt>.055)assert.equal(m.lift,0)}assert.ok(m.lift>.99);assert.ok(blindTransmission(m.lift,m.tilt)>dark+.7);assert.equal(blindSlatDistance(0,0,1.4),0);assert.ok(blindSlatDistance(SLAT_COUNT-1,1,1.4)<.25);assert.ok(blindTransmission(start.lift,start.tilt)<.15)})
+
+import {BEFORE_CAMERA_LAYOUT,BEFORE_CHAIR,BEFORE_DESK,moveChair as moveBeforeChair} from './geometry.ts'
+test('before chair follows the original desk and blocks the L-shaped couch',()=>{
+ assert.equal(BEFORE_CAMERA_LAYOUT.desk,BEFORE_DESK);assert.equal(BEFORE_CAMERA_LAYOUT.chair,BEFORE_CHAIR)
+ const forward=moveBeforeChair(BEFORE_CAMERA_LAYOUT,BEFORE_CHAIR,0,2,.76,true)
+ assert.ok(forward.z<2.66);assert.ok(forward.z>BEFORE_CHAIR.z)
+ const away=moveBeforeChair(BEFORE_CAMERA_LAYOUT,BEFORE_CHAIR,-.35,0,.76,true)
+ assert.ok(away.x<BEFORE_CHAIR.x-.25)
+})

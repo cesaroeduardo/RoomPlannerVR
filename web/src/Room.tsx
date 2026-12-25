@@ -12,14 +12,14 @@ import OfficeDog from './OfficeDog'
 import {SceneInteractions,useInteractions,sceneClick} from './SceneInteractions'
 import type {SceneControl,SceneStates} from './sceneControls'
 import {advanceBlind,blindSlatDistance,blindTransmission,SLAT_COUNT,type BlindMotion} from './blindMotion'
-import {ROOM,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,moveChair,turnChair,normalize,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
+import {ROOM,BEFORE_CAMERA_LAYOUT,BEFORE_DESK,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,moveChair,turnChair,normalize,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
 export type View='orbit'|'top'|'north'|'south'|'first'|'webcam'|'seat'
 export type LookMode='idle'|'pending'|'locked'|'fallback'
 export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
 export type Cutaway='auto'|'all'|'none'
 export const xrStore=createXRStore({emulate:false,offerSession:false})
-export type SceneProps={controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
+export type SceneProps={onAlexa:()=>void,alexaPlaying:boolean,controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
 const {width:W,length:L,notchX:N,notchZ:D,wall:T,ceiling:H,drop:B,door:DO,window:WI}=ROOM
 const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
@@ -44,12 +44,12 @@ function Window({height,mode,motion,onToggle}:{height:number,mode:LightMode,moti
  }
  useFrame((_,dt)=>{motion.current=advanceBlind(motion.current,height/100,dt);update()})
  const click=(e:ThreeEvent<MouseEvent>)=>{if(!onToggle||e.delta>5)return;e.stopPropagation();onToggle()}
- return <group><Box p={[x,WI.bottom+.017,.012]} s={[WI.width+.04,.035,.16]} c="#b0aaa0" r={.003}/>
+ return <group name="Janela e persiana interativas" onClick={onToggle?click:undefined}><Box p={[x,WI.bottom+.017,.012]} s={[WI.width+.04,.035,.16]} c="#b0aaa0" r={.003}/>
  <Box p={[x,y,-.12]} s={[WI.width,WI.height,.026]} c="#2a2a2b"/>
  <mesh position={[x,y,-.100]}><planeGeometry args={[WI.width-.07,WI.height-.07]}/><meshBasicMaterial map={view} toneMapped={false}/></mesh>
  {[-1,0,1].map(i=><Box key={i} p={[x+i*(WI.width/2-.016),y,-.068]} s={[.032,WI.height,.07]} c="#242629"/>)}
  {[-1,1].map(i=><Box key={i} p={[x,y+i*(WI.height/2-.018),-.068]} s={[WI.width,.036,.07]} c="#242629"/>)}
- <group onClick={onToggle?click:undefined} name="Persiana interativa">
+ <group name="Persiana interativa">
  <Box p={[x,WI.bottom+WI.height+.026,.035]} s={[WI.width+.09,.055,.07]} c="#18191a"/>
  {Array.from({length:SLAT_COUNT},(_,i)=><group key={i} ref={g=>{slats.current[i]=g}} position={[x,top-blindSlatDistance(i,motion.current.lift,WI.height),.032]} rotation={[motion.current.tilt,0,0]}><Box p={[0,0,0]} s={[WI.width+.045,.009,.061]} c="#28292a"/></group>)}
  <group ref={rail} position={[x,top-blindSlatDistance(SLAT_COUNT-1,motion.current.lift,WI.height)-.026,.032]}><Box p={[0,0,0]} s={[WI.width+.045,.023,.062]} c="#202122" r={.002}/></group>
@@ -252,7 +252,7 @@ function WebcamAim({layout,height}:{layout:Layout,height:number}){
  useFrame(()=>{camera.position.set(...localPoint(layout.desk,-.20,height+.563,-.194));camera.lookAt(layout.chair.x,1.25,layout.chair.z)})
  return null
 }
-function SeatRig({layout,seat,height}:{layout:Layout,seat:RefObject<Pose>,height:number}){
+function SeatRig({layout,seat,height,before}:{layout:Layout,seat:RefObject<Pose>,height:number,before:boolean}){
  const xr=useXR(s=>s.session),{camera}=useThree(),controls=useRef<any>(null),keys=useRef(new Set<string>())
  useEffect(()=>{seat.current={...layout.chair};keys.current.clear();const k=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright']);const down=(e:KeyboardEvent)=>{const key=e.key.toLowerCase();if(k.has(key)&&!['INPUT','SELECT','TEXTAREA'].includes((e.target as HTMLElement)?.tagName)){e.preventDefault();keys.current.add(key)}};const up=(e:KeyboardEvent)=>keys.current.delete(e.key.toLowerCase());const blur=()=>keys.current.clear();window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);seat.current={...layout.chair}}},[layout,seat])
  useFrame((_,dt)=>{
@@ -260,31 +260,32 @@ function SeatRig({layout,seat,height}:{layout:Layout,seat:RefObject<Pose>,height
   const p=seat.current,offset=camera.position.clone().sub(ctrl.target),h=Math.hypot(offset.x,offset.z)
   // Lock the chair AND the camera when the attempted rotation hits furniture.
   const yaw=h>.001?normalize(Math.atan2(-offset.x,-offset.z)*180/Math.PI):p.rotation
-  let q=turnChair(layout,p,yaw,height)
+  let q=turnChair(layout,p,yaw,height,before)
   if(Math.abs(((yaw-q.rotation+540)%360)-180)>.01){const a=q.rotation*Math.PI/180;offset.x=-Math.sin(a)*h;offset.z=-Math.cos(a)*h;camera.position.copy(ctrl.target).add(offset);camera.lookAt(ctrl.target)}
   const a=q.rotation*Math.PI/180,f=new THREE.Vector2(Math.sin(a),Math.cos(a)),r=new THREE.Vector2(Math.cos(a),-Math.sin(a)),v=new THREE.Vector2(),k=keys.current
   if(k.has('w')||k.has('arrowup'))v.add(f);if(k.has('s')||k.has('arrowdown'))v.sub(f);if(k.has('d')||k.has('arrowright'))v.add(r);if(k.has('a')||k.has('arrowleft'))v.sub(r)
-  if(v.lengthSq()){v.normalize().multiplyScalar(Math.min(dt,.05)*.92);q=moveChair(layout,q,v.x,v.y,height)}
+  if(v.lengthSq()){v.normalize().multiplyScalar(Math.min(dt,.05)*.92);q=moveChair(layout,q,v.x,v.y,height,before)}
   const dx=q.x-p.x,dz=q.z-p.z
   if(Math.abs(dx)+Math.abs(dz)>0){ctrl.target.x+=dx;ctrl.target.z+=dz;camera.position.x+=dx;camera.position.z+=dz;camera.lookAt(ctrl.target)}
   seat.current=q
  })
  return <><PerspectiveCamera makeDefault position={localPoint(layout.chair,0,1.25,-.13)} fov={76} near={.025} far={50}/><OrbitControls ref={controls} target={[layout.chair.x,1.25,layout.chair.z]} enabled={!xr} enablePan={false} minDistance={.13} maxDistance={2.5} enableDamping dampingFactor={.08}/></>
 }
-function CameraRig({view,dragging,layout,height,onLookMode,seat,gyroEnabled}:{view:View,dragging:boolean,layout:Layout,height:number,onLookMode:(v:LookMode)=>void,seat:RefObject<Pose>,gyroEnabled:boolean}){
+function CameraRig({view,dragging,layout,height,onLookMode,seat,gyroEnabled,before}:{view:View,dragging:boolean,layout:Layout,height:number,onLookMode:(v:LookMode)=>void,seat:RefObject<Pose>,gyroEnabled:boolean,before:boolean}){
  const xr=useXR(s=>s.session), {size}=useThree()
 
  if(view==='top')return <><OrthographicCamera makeDefault position={[W/2,10,L/2]} up={[0,0,-1]} zoom={Math.min(size.width/4.5,size.height/6.5)} near={.01} far={50}/><OrbitControls key="top" target={[W/2,0,L/2]} enabled={!xr} enableRotate={false} enablePan={!dragging} enableZoom={!dragging} minZoom={55} maxZoom={350}/></>
  if(view==='first')return <><PerspectiveCamera makeDefault position={[1.35,1.65,4.02]} fov={74} near={.035} far={100}/>{!xr&&<FirstPerson onLookMode={onLookMode} gyroEnabled={gyroEnabled}/>}</>
  if(view==='webcam')return <><PerspectiveCamera makeDefault position={localPoint(layout.desk,-.20,height+.563,-.194)} fov={65} near={.025} far={50}/>{!xr&&<WebcamAim layout={layout} height={height}/>}</>
- if(view==='seat')return <SeatRig layout={layout} seat={seat} height={height}/>
+ if(view==='seat')return <SeatRig layout={layout} seat={seat} height={height} before={before}/>
  const v=views[view]
  return <><PerspectiveCamera makeDefault position={v.pos} fov={view==='orbit'?Math.min(78,46*Math.max(1,1.05/(size.width/size.height))):73} near={.03} far={100}/><OrbitControls key={view} target={v.target} enabled={!dragging&&!xr} enableDamping dampingFactor={.08} minDistance={.15} maxDistance={20} maxPolarAngle={Math.PI/2-.005}/></>
 }
 function World(p:SceneProps){
  const [dragging,setDragging]=useState(false),xr=useXR(s=>s.session)
  const [dogInside,setDogInside]=useState(false)
- const seat=useRef<Pose>({...p.layout.chair})
+ const before=p.palette==='original',cameraLayout=before?BEFORE_CAMERA_LAYOUT:p.layout
+ const seat=useRef<Pose>({...cameraLayout.chair})
  const blindMotion=useRef<BlindMotion>({lift:p.blindHeight/100,tilt:p.blindHeight===0?1.46:0})
  const onDogOccupied=(v:boolean)=>{setDogInside(v);p.onDogOccupied(v)}
  const [hidden,setHidden]=useState({Norte:true,Sul:false,Oeste:false,Leste:true})
@@ -298,12 +299,12 @@ function World(p:SceneProps){
  if(p.view==='top'&&!xr)Object.assign(visible,{Norte:true,Sul:true,Oeste:true,Leste:true})
  // Manual cutaway hides all walls, except when entering VR or first person.
  const showRoof=!!xr||(p.view!=='top'&&(none||(!all&&roof)))
- return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging} layout={p.layout} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><Lighting mode={p.light} blindMotion={blindMotion}/><Architecture blindMotion={blindMotion} p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
- {p.palette==='original'?<BeforeFurniture light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/>)}
- <OfficeDog requested={p.door} sofa={p.palette==='original'?{x:1.90,z:3.00,rotation:0}:p.layout.sofa} desk={p.palette==='original'?{x:2.425,z:1.6134,rotation:270}:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>
+ return <><VRRig/><CameraRig key={p.view+(p.view==='seat'||p.view==='webcam'?p.palette:'')} view={p.view} dragging={dragging} layout={cameraLayout} before={before} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><Lighting mode={p.light} blindMotion={blindMotion}/><Architecture blindMotion={blindMotion} p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
+ {p.palette==='original'?<BeforeFurniture seat={seat} seatActive={p.view==='seat'} light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/>)}
+ <OfficeDog requested={p.door} sofa={p.palette==='original'?{x:1.90,z:3.00,rotation:0}:p.layout.sofa} desk={before?BEFORE_DESK:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>
  {!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
  <Electrical top={p.view==='top'&&!xr} labels={p.outlets&&!xr} visible={visible}/>
  {!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}
  </>
 }
-export default function Room(p:SceneProps){return <SceneInteractions.Provider value={{state:p.controls,enabled:!p.edit,toggle:p.toggleControl}}><XR store={xrStore}><World {...p}/></XR></SceneInteractions.Provider>}
+export default function Room(p:SceneProps){return <SceneInteractions.Provider value={{state:p.controls,enabled:!p.edit,toggle:p.toggleControl,onAlexa:p.onAlexa,alexaPlaying:p.alexaPlaying}}><XR store={xrStore}><World {...p}/></XR></SceneInteractions.Provider>}

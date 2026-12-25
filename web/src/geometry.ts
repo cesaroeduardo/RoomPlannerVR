@@ -37,6 +37,9 @@ export const DEFAULT_LAYOUT:Layout={
  picture:{x:2.7809999999999997,z:1.85,rotation:270},ac:{x:2.695,z:1.9000000000000001,rotation:270},
  pcRack:{x:.26,z:3.41,rotation:90}
 }
+export const BEFORE_DESK:Pose={x:2.425,z:1.6134,rotation:270}
+export const BEFORE_CHAIR:Pose={x:1.9426,z:1.5658,rotation:90}
+export const BEFORE_CAMERA_LAYOUT:Layout={...DEFAULT_LAYOUT,desk:BEFORE_DESK,chair:BEFORE_CHAIR}
 export const LAYOUT_VERSION=5
 export const LEGACY_STORAGE='roomplanner-2027-layout-v1'
 export const PREVIOUS_STORAGE='roomplanner-2027-layout-v2'
@@ -124,29 +127,33 @@ function wallPenetration(p:WorldPart){
  const dx=(Math.abs(p.c)*p.w+Math.abs(p.s)*p.d)/2,dz=(Math.abs(p.s)*p.w+Math.abs(p.c)*p.d)/2
  return [Math.max(0,dx-p.x),Math.max(0,p.x+dx-ROOM.width),Math.max(0,dz-p.z),Math.max(0,p.z+dz-ROOM.length)]
 }
-function obstacleVolumes(layout:Layout,deskHeight:number):WorldPart[]{
+function obstacleVolumes(layout:Layout,deskHeight:number,before=false):WorldPart[]{
  const result=deskParts(deskHeight).map(v=>worldPart(layout.desk,v))
- for(const i of ITEMS)if(!['desk','chair','rug','picture','ac'].includes(i.id))result.push(worldPart(layout[i.id],part(0,0,i.width,i.depth,0,i.height)))
+ if(before){
+  // Before: two separate volumes preserve the walking area beside the L-shaped chaise.
+  const sofa={x:1.90,z:3.00,rotation:0};result.push(worldPart(sofa,part(0,0,1.62,.74,0,.86)),worldPart(sofa,part(.49,.50,.64,1.08,0,.64)))
+  result.push(worldPart({x:1.924,z:.183,rotation:0},part(0,0,.306,.251,0,1.23)),worldPart({x:1.974,z:4.70,rotation:0},part(0,0,1.30,.45,0,1.85)))
+ }else for(const i of ITEMS)if(!['desk','chair','rug','picture','ac'].includes(i.id))result.push(worldPart(layout[i.id],part(0,0,i.width,i.depth,0,i.height)))
  // The northeast column is a distinct physical obstacle.
  result.push(worldPart({x:(ROOM.notchX+ROOM.width)/2,z:ROOM.notchZ/2,rotation:0},part(0,0,ROOM.width-ROOM.notchX,ROOM.notchZ,0,ROOM.ceiling)))
  return result
 }
-export function chairCanTransition(layout:Layout,from:Pose,to:Pose,deskHeight=.76){
- const obstacles=obstacleVolumes(layout,deskHeight)
+export function chairCanTransition(layout:Layout,from:Pose,to:Pose,deskHeight=.76,before=false){
+ const obstacles=obstacleVolumes(layout,deskHeight,before)
  for(const v of CHAIR_PARTS){const old=worldPart(from,v),next=worldPart(to,v),w0=wallPenetration(old),w1=wallPenetration(next)
   if(w1.some((d,i)=>d>w0[i]+1e-6))return false
   for(const obstacle of obstacles){const penetration=depth(next,obstacle);if(penetration>1e-6&&penetration>depth(old,obstacle)+1e-6)return false}
  }return true
 }
-export function moveChair(layout:Layout,from:Pose,dx:number,dz:number,deskHeight=.76):Pose{
+export function moveChair(layout:Layout,from:Pose,dx:number,dz:number,deskHeight=.76,before=false):Pose{
  let current=from
  // Axis sliding and small substeps prevent tunneling and let the seat tuck under the desk.
- for(const [x,z] of [[dx,0],[0,dz]]){if(Math.abs(x)+Math.abs(z)<1e-8)continue;const steps=Math.max(1,Math.ceil(Math.hypot(x,z)/.015));for(let i=0;i<steps;i++){const next={...current,x:current.x+x/steps,z:current.z+z/steps};if(!chairCanTransition(layout,current,next,deskHeight))break;current=next}}
+ for(const [x,z] of [[dx,0],[0,dz]]){if(Math.abs(x)+Math.abs(z)<1e-8)continue;const steps=Math.max(1,Math.ceil(Math.hypot(x,z)/.015));for(let i=0;i<steps;i++){const next={...current,x:current.x+x/steps,z:current.z+z/steps};if(!chairCanTransition(layout,current,next,deskHeight,before))break;current=next}}
  return current
 }
-export function turnChair(layout:Layout,from:Pose,target:number,deskHeight=.76):Pose{
+export function turnChair(layout:Layout,from:Pose,target:number,deskHeight=.76,before=false):Pose{
  let current=from;const delta=((target-from.rotation+540)%360)-180;if(Math.abs(delta)<.025)return current
  const steps=Math.max(1,Math.ceil(Math.abs(delta)/2))
- for(let i=1;i<=steps;i++){const next={...current,rotation:normalize(from.rotation+delta*i/steps)};if(!chairCanTransition(layout,current,next,deskHeight))break;current=next}
+ for(let i=1;i<=steps;i++){const next={...current,rotation:normalize(from.rotation+delta*i/steps)};if(!chairCanTransition(layout,current,next,deskHeight,before))break;current=next}
  return current
 }

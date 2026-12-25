@@ -150,3 +150,10 @@ select option{background:#242424;color:#f2f2f2}
 .mobile-shell .sheet-content{display:flex;flex-direction:column;gap:5px;flex:1 1 auto;min-height:0;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;padding:0 8px max(12px,env(safe-area-inset-bottom))}
 .mobile-shell .sheet-content>*{flex-shrink:0}
 @media(prefers-reduced-motion:reduce){.mobile-shell .split-sheet{transition:none}}
+
+/* Continuous activity indicator keeps moving during asset decode and shader compilation. */
+.scene-loading-track{position:relative;isolation:isolate}
+.scene-loading-fill{transition:width .15s linear}
+.scene-loading-shimmer{position:absolute;inset:0;background:linear-gradient(90deg,transparent 0%,#ffffff08 25%,#ffffff58 49%,#ffffff0e 63%,transparent 85%);width:48%;animation:scene-shimmer 1.45s linear infinite;pointer-events:none}
+@keyframes scene-shimmer{from{transform:translateX(-110%)}to{transform:translateX(315%)}}
+@media(prefers-reduced-motion:reduce){.scene-loading-shimmer{animation:none}}

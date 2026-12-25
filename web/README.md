@@ -82,3 +82,7 @@ Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle va
 - A barra de carregamento acompanha os recursos solicitados por Three.js e mantém a tela de progresso até o primeiro quadro WebGL ter sido apresentado.
 - Em celulares e tablets, o canvas ocupa a tela disponível, sem cabeçalho nem botão fullscreen; uma engrenagem flutuante no canto inferior direito abre o painel inferior. Navegadores com suporte a realidade virtual imersiva mantêm o acesso ao VR.
 - O painel inferior abre ocupando 50% da altura e compartilha o espaço com o canvas, sem sobreposição. Arraste a alça entre 20% e 80% para redimensionar; arrastar abaixo de 15% fecha o painel. As duas áreas se redimensionam juntas com transição suave, e os controles continuam visíveis ao trocar de vista.
+- Toda a superfície da janela, incluindo vidro e caixilhos, alterna a persiana quando clicada, desde que o modo de edição esteja desligado.
+- A Alexa abre a faixa Outra Vida de Armandinho no Spotify. Se o usuário selecionar um arquivo de áudio local pelo painel Alexa, o clique toca/pausa esse arquivo no navegador, sem upload ou redistribuição de música.
+- A barra de carregamento avança gradualmente de acordo com os recursos concluídos e mantém um brilho contínuo enquanto a primeira renderização está pendente.
+- Todas as vistas são disponibilizadas em Antes e Depois. Webcam e cadeira acompanham a posição original do setup, incluindo movimento e colisões com o sofá em L no Antes.

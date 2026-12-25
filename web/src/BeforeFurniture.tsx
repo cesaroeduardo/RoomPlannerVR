@@ -1,9 +1,10 @@
-import {useMemo} from 'react'
+import {useMemo,useRef,type RefObject} from 'react'
+import {useFrame} from '@react-three/fiber'
 import {useGLTF} from '@react-three/drei'
 import * as THREE from 'three'
 import {Box,Furniture} from './Furniture'
 import {useInteractions,sceneClick} from './SceneInteractions'
-import type {Vec} from './geometry'
+import {BEFORE_DESK,BEFORE_CHAIR,type Vec,type Pose} from './geometry'
 
 // Actor locations from Content/VRTemplate/Maps/NewRoom2.umap, converted from cm to m.
 // The owner corrected the actual Before setup to the east wall; its desk group is mirrored from NewRoom2.
@@ -13,14 +14,15 @@ function SourceModel({name,position,rotation=0,center=false,color,scale=[1,1,1]}
  const model=useMemo(()=>{const copy=scene.clone(true);copy.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;o.material=new THREE.MeshStandardMaterial({color,roughness:.72})}});if(center){const b=new THREE.Box3().setFromObject(copy),c=b.getCenter(new THREE.Vector3());copy.position.sub(new THREE.Vector3(c.x,b.min.y,c.z))}return copy},[scene,color,center])
  return <group position={position} rotation={[0,rotation,0]} scale={scale}><primitive object={model}/></group>
 }
-export default function BeforeFurniture({light,height,onHeight,keyLightOn,keyLightBrightness,keyLightTemperature}:{light:number,height:number,onHeight:(n:number)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number}){
- const scene=useInteractions()
+export default function BeforeFurniture({light,height,onHeight,keyLightOn,keyLightBrightness,keyLightTemperature,seat,seatActive}:{light:number,height:number,onHeight:(n:number)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,seat:RefObject<Pose>,seatActive:boolean}){
+ const scene=useInteractions(),chair=useRef<THREE.Group>(null)
+ useFrame(()=>{const q=seatActive?seat.current:BEFORE_CHAIR;if(chair.current){chair.current.position.set(q.x,0,q.z);chair.current.rotation.y=q.rotation*Math.PI/180}})
  return <group name="before-original-NewRoom2">
  {/* Owner confirmed that the equipment is identical, only relocated to the east wall. */}
- <group position={[2.425,0,1.6134]} rotation={[0,-Math.PI/2,0]}>
+ <group position={[BEFORE_DESK.x,0,BEFORE_DESK.z]} rotation={[0,BEFORE_DESK.rotation*Math.PI/180,0]}>
  <Furniture id="desk" height={height} onHeight={onHeight} doors={false} light={light} keyLightOn={keyLightOn} keyLightBrightness={keyLightBrightness} keyLightTemperature={keyLightTemperature}/>
  </group>
- <group position={[1.9426,0,1.5658]} rotation={[0,Math.PI/2,0]}><Furniture id="chair" height={height} doors={false} light={light}/></group>
+ <group ref={chair} position={[BEFORE_CHAIR.x,0,BEFORE_CHAIR.z]} rotation={[0,BEFORE_CHAIR.rotation*Math.PI/180,0]}><Furniture id="chair" height={height} doors={false} light={light}/></group>
  {/* Original living-room layout: compact L-shaped chaise facing the rack/TV. */}
  <group name="Sofá em L original" position={[1.90,0,3.00]}>
  <Box p={[0,.17,0]} s={[1.62,.34,.74]} c="#706052" r={.075} surface="fabric"/>
