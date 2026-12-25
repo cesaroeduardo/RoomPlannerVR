@@ -312,8 +312,15 @@ function MacBookDock({height}:{height:number}){
  </group>
 }
 function LandscapeFrame(){
- const photo=useTexture(import.meta.env.BASE_URL+'textures/moraine-lake.jpg');photo.colorSpace=THREE.SRGBColorSpace;photo.anisotropy=4
- return <group><Box p={[0,1.54,0]} s={[1.6,1,.038]} c="#202020" surface="wood"/><Box p={[0,1.54,.023]} s={[1.54,.94,.018]} c="#ded7cb"/><mesh position={[0,1.54,.034]}><planeGeometry args={[1.46,.86]}/><meshStandardMaterial map={photo} roughness={.83}/></mesh></group>
+ // Genuine Bauhaus gouache by Vassily Kandinsky; retain the square original within a wide mat.
+ const source=useTexture(import.meta.env.BASE_URL+'textures/kandinsky-triangle.jpg')
+ const picture=useMemo(()=>{const im=source.image as HTMLImageElement,cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;const ctx=cv.getContext('2d')!;ctx.drawImage(im,0,0);const img=ctx.getImageData(0,0,cv.width,cv.height),d=img.data;for(let i=0;i<d.length;i+=4){const y=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];d[i]=d[i+1]=d[i+2]=y}ctx.putImageData(img,0,0);const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t},[source])
+ useEffect(()=>()=>picture.dispose(),[picture])
+ return <group name="Vassily Kandinsky – Triangle noir sur fond blanc (1922–1933)">
+ <Box p={[0,1.54,0]} s={[1.6,1,.038]} c="#202020" surface="wood"/>
+ <Box p={[0,1.54,.023]} s={[1.54,.94,.018]} c="#e7e6e1"/>
+ <mesh position={[0,1.54,.034]}><planeGeometry args={[.838,.86]}/><meshStandardMaterial map={picture} roughness={.83}/></mesh>
+ </group>
 }
 function ProKeyboard({p}:{p:Vec}){
  const keycaps=useRef<THREE.InstancedMesh>(null)
