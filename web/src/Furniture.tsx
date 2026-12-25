@@ -3,6 +3,7 @@ import {RoundedBox,useTexture} from '@react-three/drei'
 import * as THREE from 'three'
 import type {ItemId,Vec} from './geometry'
 import HingedDoor from './HingedDoor'
+import {makeTwitter,makeTabletCursor,appleLogo} from './DeviceScreens'
 import {materialMaps,type MaterialKind} from './materials'
 const dark='#30302f', metal='#191a1c', wood='#b9895b', fabric='#b8aa95', leaf='#536640'
 export function Box({p,s,c,r=0,rot=[0,0,0],em=0,map,surface,children}:{p:Vec,s:Vec,c:string,r?:number,rot?:Vec,em?:number,map?:THREE.Texture,surface?:MaterialKind,children?:ReactNode}){
@@ -103,7 +104,9 @@ function ComputerTower({p,variant=0}:{p:Vec,variant?:number}){
 }
 function Monitor({p,w,h,angle=0,model}:{p:Vec,w:number,h:number,angle?:number,model:'alienware'|'benq'}){
  const benq=model==='benq',bezel=benq?.032:.010,depth=benq?.060:.025
- const landscape=useTexture(import.meta.env.BASE_URL+'textures/'+(benq?'mac-portrait.jpg':'cursor-desktop.jpg'));landscape.colorSpace=THREE.SRGBColorSpace;landscape.anisotropy=4
+ const source=useTexture(import.meta.env.BASE_URL+'textures/moraine-lake.jpg')
+ const landscape=useMemo(()=>{if(!benq)return makeTwitter(source.image as HTMLImageElement);const t=source.clone(),aspect=(w-bezel)/(h-bezel-.006),photo=source.image.width/source.image.height;t.repeat.set(aspect/photo,1);t.offset.set((1-t.repeat.x)/2,0);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.needsUpdate=true;return t},[source,benq,w,h,bezel])
+ useEffect(()=>()=>landscape.dispose(),[landscape])
  return <group position={p} rotation={[0,angle,0]}>
  <Box p={[0,0,0]} s={[w,h,depth]} c={benq?'#151515':'#1d1e20'} r={.009} surface="plastic"/>
  <mesh position={[0,.004,depth/2+.001]}><planeGeometry args={[w-bezel,h-bezel-.006]}/><meshStandardMaterial map={landscape} emissiveMap={landscape} emissive="#ffffff" emissiveIntensity={.32} roughness={.35}/></mesh>
@@ -176,12 +179,38 @@ function DeskControl({height,onHeight}:{height:number,onHeight?:(x:number)=>void
  </group>
 }
 function Tablet({height}:{height:number}){
- const picture=useTexture(import.meta.env.BASE_URL+'textures/moraine-lake.jpg');picture.colorSpace=THREE.SRGBColorSpace
- return <group position={[-.20,height+.072,.005]} rotation={[.53,0,0]}>
- <Box p={[0,-.031,.015]} s={[.20,.055,.13]} c="#242424" r={.012} surface="metal"/>
- <Box p={[0,0,0]} s={[.266,.008,.181]} c="#232326" r={.0035} surface="metal"/>
- <mesh position={[0,.0045,0]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[.248,.164]}/><meshStandardMaterial map={picture} emissiveMap={picture} emissive="#ffffff" emissiveIntensity={.28} roughness={.35}/></mesh>
- <Sphere p={[0,.005,-.087]} s={[.002,.0007,.002]} c="#0a0a0a"/>
+ // iPad Pro 11-inch (2018): 247.6 × 178.5 × 5.9 mm.
+ const picture=useMemo(makeTabletCursor,[])
+ useEffect(()=>()=>picture.dispose(),[picture])
+ return <group name="iPad Pro 2018" position={[-.20,height+.086,.015]} rotation={[.60,0,0]}>
+ <Box p={[0,-.037,.015]} s={[.18,.065,.12]} c="#242424" r={.012} surface="metal"/>
+ <Box p={[0,0,0]} s={[.2476,.0059,.1785]} c="#606267" r={.0028} surface="metal"/>
+ <Box p={[0,.0032,0]} s={[.245,.001,.176]} c="#121315" r={.0005}/>
+ <mesh position={[0,.0039,0]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[.235,.164]}/><meshStandardMaterial map={picture} emissiveMap={picture} emissive="#ffffff" emissiveIntensity={.33} roughness={.33}/></mesh>
+ <Sphere p={[.120,.004,0]} s={[.0015,.0007,.0015]} c="#25262a"/>
+ <Box p={[.124,0,0]} s={[.001,.0025,.009]} c="#161719" r={.0005}/>
+ </group>
+}
+function MacBookDock({height}:{height:number}){
+ const logo=useMemo(appleLogo,[]);useEffect(()=>()=>logo.dispose(),[logo])
+ return <group name="Dual graphite MacBook stand" position={[-.77,height,-.17]}>
+ <Box p={[0,.012,0]} s={[.157,.024,.177]} c="#48494b" r={.011} surface="metal"/>
+ {/* Two adjustable, padded slots, narrow Air and thicker 2012 Pro. */}
+ {[-.062,-.012,.058].map((x,i)=><group key={x}><Box p={[x,.050,0]} s={[i===1?.029:.033,.073,.177]} c="#535458" r={.008} surface="metal"/><Box p={[x+(i===2?-.015:.015),.051,0]} s={[.003,.056,.162]} c="#222325" r={.001}/></group>)}
+ <group name="MacBook Air M5 13-inch" position={[-.036,.024+.215/2,0]}>
+ <Box p={[0,0,0]} s={[.0113,.215,.3041]} c="#9ca6af" r={.0054} surface="metal"/>
+ <Box p={[.0046,0,0]} s={[.001,.212,.301]} c="#b8c2c9" r={.0004} surface="metal"/>
+ <mesh position={[.0058,0,0]} rotation={[0,Math.PI/2,0]}><planeGeometry args={[.043,.043]}/><meshStandardMaterial map={logo} transparent roughness={.4}/></mesh>
+ {[-.125,-.105,-.078].map(z=><Box key={z} p={[0,-.106,z]} s={[.003,.002,.012]} c="#34373b" r={.0007}/>)}
+ </group>
+ <group name="MacBook Pro 13-inch 2012" position={[.029,.024+.227/2,0]}>
+ <Box p={[0,0,0]} s={[.0241,.227,.325]} c="#b7b9ba" r={.008} surface="metal"/>
+ <Box p={[.008,0,0]} s={[.008,.223,.321]} c="#d4d5d5" r={.0037} surface="metal"/>
+ <Box p={[.0035,.112,0]} s={[.001,.002,.314]} c="#46484a"/>
+ <mesh position={[.0123,0,0]} rotation={[0,Math.PI/2,0]}><planeGeometry args={[.045,.045]}/><meshStandardMaterial map={logo} transparent roughness={.5}/></mesh>
+ {[-.127,-.098,-.068,-.041,-.014].map((z,i)=><Box key={z} p={[-.002,-.112,z]} s={[i===0?.014:.008,.003,i===0?.016:.012]} c="#3b3c3d" r={.001}/>)}
+ <Box p={[-.003,.112,.045]} s={[.003,.003,.12]} c="#4c4d50"/>
+ </group>
  </group>
 }
 function LandscapeFrame(){
@@ -210,8 +239,7 @@ export function Furniture({id,height,doors,light,onHeight}:{id:ItemId,height:num
  <Sphere p={[.026,.005,.016]} s={[.0015,.0015,.001]} c="#adadaf"/>
  </group>
  <Monitor p={[.32,height+.475,-.22]} w={.350} h={.579} angle={-.15} model="benq"/>
- <Box p={[-.76,height+.027,-.18]} s={[.15,.054,.15]} c={metal} r={.012}/>
- <Box p={[-.76,height+.18,-.18]} s={[.029,.30,.23]} c="#a6a5a1" r={.006}/>
+ <MacBookDock height={height}/>
  <Tablet height={height}/><DeskControl height={height} onHeight={onHeight}/><KeyLight height={height} p={[-.20,0,-.33]}/><Microphone height={height}/>
  </group>
  case 'chair':return <group><Cylinder p={[0,.24,0]} top={.025} bottom={.035} h={.40} c={metal}/>
