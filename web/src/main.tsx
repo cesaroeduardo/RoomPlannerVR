@@ -5,8 +5,9 @@ import Room,{xrStore,type View,type Palette,type LightMode,type Cutaway,type Loo
 import {AREA,ROOM,ITEMS,OUTLETS,DEFAULT_LAYOUT,STORAGE,V4_STORAGE,V3_STORAGE,PREVIOUS_STORAGE,LEGACY_STORAGE,LAYOUT_VERSION,restoreLegacyLayout,clearances,fit,normalize,parseLayout,format,snap,type Layout,type ItemId,type Pose} from './geometry'
 import './style.css'
 import {SceneLoading,ScenePending,SceneRendered} from './SceneLoading'
+import {createSpatialAudio,savedAudio,saveAudio,removeAudio,type SpatialAudioGraph,type LocalTrack} from './SpatialAudio'
 import {newSceneStates,changeSceneControl,allCabinetDoors,CABINET_KEYS,type SceneControl} from './sceneControls'
-import {LayoutGrid,Compass,ArrowUp,ArrowDown,ArrowLeft,ArrowRight,PersonStanding,PanelRightOpen,PanelRightClose,X,RotateCcw,RotateCw,Download,Upload,RefreshCcw,ChevronDown,Camera,Maximize,Minimize,SlidersHorizontal,Check,Smartphone,Menu,Music,Play,Pause} from 'lucide-react'
+import {LayoutGrid,Compass,ArrowUp,ArrowDown,ArrowLeft,ArrowRight,PersonStanding,PanelRightOpen,PanelRightClose,X,RotateCcw,RotateCw,Download,Upload,RefreshCcw,ChevronDown,Camera,Maximize,Minimize,SlidersHorizontal,Check,Smartphone,Menu,Play,Pause} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
 function ChairIcon({size=16,strokeWidth=1.7}:{size?:number,strokeWidth?:number}){return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="8" y="2.5" width="8" height="10" rx="3"/><path d="M7 13H5V9M17 13h2V9M7 13h10l1 3H6l1-3ZM12 16v4m-7 1 7-2 7 2M5 21v1m14-1v1"/></svg>}
 const VIEWS:{value:View,label:string,icon:ComponentType<{size?:number,strokeWidth?:number}>}[]=[{value:'orbit',label:'Órbita livre',icon:Compass},{value:'top',label:'Planta baixa',icon:LayoutGrid},{value:'north',label:'Norte',icon:ArrowUp},{value:'south',label:'Sul',icon:ArrowDown},{value:'first',label:'Primeira pessoa',icon:PersonStanding},{value:'webcam',label:'Webcam',icon:Camera},{value:'seat',label:'Sentado',icon:ChairIcon}]
@@ -15,10 +16,9 @@ function initialLayout(){try{const stored=localStorage.getItem(STORAGE);if(store
 function Toggle({label,detail,value,onChange}:{label:string,detail?:string,value:boolean,onChange:(v:boolean)=>void}){return <label className="toggle-row"><span>{label}{detail&&<small>{detail}</small>}</span><input type="checkbox" role="switch" checked={value} onChange={e=>onChange(e.target.checked)}/><span className="switch" aria-hidden="true"/></label>}
 function Section({title,children}:{title:string,children:ReactNode}){return <section className="section"><h2>{title}</h2>{children}</section>}
 function Seg<T extends string>({options,value,onChange}:{options:{value:T,label:string}[],value:T,onChange:(v:T)=>void}){return <div className="segment">{options.map(o=><button key={o.value} aria-pressed={value===o.value} onClick={()=>onChange(o.value)}>{o.label}</button>)}</div>}
-const SPOTIFY_TRACK='https://open.spotify.com/track/1tqNjCuAIoG1kyBfs8DfZE'
 const MOBILE_LAYOUT='(max-width: 850px), (any-pointer: coarse) and (max-width: 1366px)'
 function App(){
- const [view,setView]=useState<View>('orbit'),[palette,setPalette]=useState<Palette>('project'),[light,setLight]=useState<LightMode>('sunset'),[controls,setControls]=useState(newSceneStates),[keyLightBrightness,setKeyLightBrightness]=useState(45),[keyLightTemperature,setKeyLightTemperature]=useState(4500),[cutaway,setCutaway]=useState<Cutaway>('auto'),[dimensions,setDimensions]=useState(false),[outlets,setOutlets]=useState(false),[height,setHeight]=useState(.76),[dogInside,setDogInside]=useState(false),[blindHeight,setBlindHeight]=useState(100),[edit,setEdit]=useState(false),[selected,setSelected]=useState<ItemId|null>(null),[layout,setLayout]=useState<Layout>(initialLayout),[mobile,setMobile]=useState(()=>window.matchMedia(MOBILE_LAYOUT).matches),[sidebar,setSidebar]=useState(()=>!window.matchMedia(MOBILE_LAYOUT).matches),[viewMenu,setViewMenu]=useState(false),[step,setStep]=useState(90),[status,setStatus]=useState(''),[vr,setVr]=useState(false),[lookMode,setLookMode]=useState<LookMode>('idle'),[full,setFull]=useState(false),[gyroEnabled,setGyroEnabled]=useState(false),[sceneReady,setSceneReady]=useState(false),[sheetPercent,setSheetPercent]=useState(50),[sheetDragging,setSheetDragging]=useState(false),[alexaPlaying,setAlexaPlaying]=useState(false),[alexaFileName,setAlexaFileName]=useState('')
+ const [view,setView]=useState<View>('orbit'),[palette,setPalette]=useState<Palette>('project'),[light,setLight]=useState<LightMode>('sunset'),[controls,setControls]=useState(newSceneStates),[keyLightBrightness,setKeyLightBrightness]=useState(45),[keyLightTemperature,setKeyLightTemperature]=useState(4500),[cutaway,setCutaway]=useState<Cutaway>('auto'),[dimensions,setDimensions]=useState(false),[outlets,setOutlets]=useState(false),[height,setHeight]=useState(.76),[dogInside,setDogInside]=useState(false),[blindHeight,setBlindHeight]=useState(100),[edit,setEdit]=useState(false),[selected,setSelected]=useState<ItemId|null>(null),[layout,setLayout]=useState<Layout>(initialLayout),[mobile,setMobile]=useState(()=>window.matchMedia(MOBILE_LAYOUT).matches),[sidebar,setSidebar]=useState(()=>!window.matchMedia(MOBILE_LAYOUT).matches),[viewMenu,setViewMenu]=useState(false),[step,setStep]=useState(90),[status,setStatus]=useState(''),[vr,setVr]=useState(false),[lookMode,setLookMode]=useState<LookMode>('idle'),[full,setFull]=useState(false),[gyroEnabled,setGyroEnabled]=useState(false),[sceneReady,setSceneReady]=useState(false),[sheetPercent,setSheetPercent]=useState(50),[sheetDragging,setSheetDragging]=useState(false),[alexaPlaying,setAlexaPlaying]=useState(false),[alexaFileName,setAlexaFileName]=useState(''),[alexaVolume,setAlexaVolume]=useState(55)
  useEffect(()=>{const media=window.matchMedia(MOBILE_LAYOUT);const change=()=>{setMobile(media.matches);setSidebar(!media.matches);setViewMenu(false)};media.addEventListener('change',change);return()=>media.removeEventListener('change',change)},[])
  const compact=mobile&&!vr
  const bodyRef=useRef<HTMLDivElement>(null),sheetDrag=useRef<{pointer:number,startY:number,startPercent:number,raw:number}|null>(null)
@@ -55,21 +55,41 @@ function App(){
    setGyroEnabled(true)
   }catch{setStatus('Não foi possível acessar o giroscópio.')}
  }
- const audioRef=useRef<HTMLAudioElement>(null),audioFileRef=useRef<HTMLInputElement>(null),audioUrl=useRef<string|null>(null)
- useEffect(()=>()=>{if(audioUrl.current)URL.revokeObjectURL(audioUrl.current)},[])
+ const audioRef=useRef<HTMLAudioElement>(null),audioFileRef=useRef<HTMLInputElement>(null),audioUrl=useRef<string|null>(null),spatialAudio=useRef<SpatialAudioGraph|null>(null)
+ const setAudioFile=(track:LocalTrack)=>{
+  const audio=audioRef.current;if(!audio)return
+  audio.pause();if(audioUrl.current)URL.revokeObjectURL(audioUrl.current)
+  audioUrl.current=URL.createObjectURL(track.blob);audio.src=audioUrl.current;setAlexaFileName(track.name)
+ }
+ useEffect(()=>{
+  let active=true
+  void savedAudio().then(track=>{if(active&&track&&!audioUrl.current)setAudioFile(track)}).catch(()=>{})
+  return()=>{active=false;if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);spatialAudio.current?.dispose()}
+ },[])
+ useEffect(()=>{const g=spatialAudio.current;if(g)g.master.gain.setTargetAtTime(alexaVolume/100,g.context.currentTime,.04)},[alexaVolume])
+ const startAudio=()=>{
+  const audio=audioRef.current;if(!audio||!audioUrl.current)return
+  try{
+   if(!spatialAudio.current)spatialAudio.current=createSpatialAudio(audio,alexaVolume/100)
+   void spatialAudio.current.context.resume().catch(()=>{})
+  }catch{audio.volume=alexaVolume/100;setStatus('Seu navegador está usando áudio sem espacialização.')}
+  void audio.play().catch(()=>setStatus('Toque novamente na Alexa para iniciar o áudio.'))
+ }
  const onAlexa=()=>{
   const audio=audioRef.current
-  if(!audio||!audioUrl.current){window.open(SPOTIFY_TRACK,'_blank','noopener,noreferrer');return}
-  if(audio.paused)void audio.play().catch(()=>setStatus('Não foi possível tocar o arquivo selecionado.'));else audio.pause()
+  if(!audio||!audioUrl.current){audioFileRef.current?.click();return}
+  if(audio.paused)startAudio();else audio.pause()
  }
  const chooseAudio=(e:React.ChangeEvent<HTMLInputElement>)=>{
-  const file=e.target.files?.[0],audio=audioRef.current;if(!file||!audio)return
-  audio.pause();if(audioUrl.current)URL.revokeObjectURL(audioUrl.current)
-  audioUrl.current=URL.createObjectURL(file);audio.src=audioUrl.current;setAlexaFileName(file.name);e.target.value=''
+  const file=e.target.files?.[0];if(!file)return
+  setAudioFile({name:file.name,blob:file});e.target.value=''
+  void saveAudio(file).catch(()=>setStatus('O áudio tocará nesta sessão, mas não pôde ser salvo no navegador.'))
+  startAudio()
  }
  const clearAudio=()=>{
   const audio=audioRef.current;if(!audio)return;audio.pause();audio.removeAttribute('src');audio.load()
   if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);audioUrl.current=null;setAlexaFileName('');setAlexaPlaying(false)
+  void removeAudio().catch(()=>{})
  }
  const door=controls.roomDoor,keyLightOn=controls.keyLight,doors=CABINET_KEYS.every(k=>controls[k])
  const changeControl=(key:SceneControl,value?:boolean)=>setControls(s=>changeSceneControl(s,key,value))
@@ -104,7 +124,7 @@ function App(){
  return <main className={"app"+(compact?" mobile-shell":"")}>{!compact&&<header className="topbar"><div className="identity"><div><h1>Meu escritório</h1><p className="subtitle">Projeto 2027 · RoomPlannerVR</p></div></div><div className="top-info"><span>Escala <strong>1:1</strong></span><span><strong>{AREA.toFixed(2).replace('.',',')} m²</strong></span></div><button className="vr-button" onClick={enterVR} title={vr?'Entrar em realidade virtual':'Disponível em navegador WebXR com HTTPS'}><QuestIcon/> Entrar em VR</button><button className="small-button" onClick={()=>{setSidebar(v=>!v);setViewMenu(false)}} aria-expanded={sidebar} aria-label={sidebar?'Recolher painel':'Abrir painel'}>{mobile?<SlidersHorizontal size={19}/>:sidebar?<PanelRightClose size={19}/>:<PanelRightOpen size={19}/>}</button></header>}
  <div ref={bodyRef} className={"body"+(sheetDragging?" sheet-dragging":"")} style={compact?{"--sheet-size":(sidebar?sheetPercent:0)+"%"} as React.CSSProperties:undefined}><div className="viewport"><div className="view-bar" aria-label="Câmera">{availableViews.map(v=><button key={v.value} className={view===v.value?'active':''} aria-pressed={view===v.value} onClick={()=>selectView(v.value)} title={v.label}><v.icon size={15} strokeWidth={1.7}/>{v.label}</button>)}</div>
 
- <div ref={viewportRef} className={"canvas"+(full&&!compact?" canvas-full":"")}><Canvas shadows dpr={[1,1.5]} gl={{antialias:true,alpha:false}} camera={{position:[6.8,6.6,-4.2],fov:46}} onPointerMissed={()=>{if(edit)setSelected(null)}}><color attach="background" args={[light==='night'?'#181818':'#1b1b1b']}/><Suspense fallback={<ScenePending onReady={setSceneReady}/>}><Room {...{view,palette,light,keyLightOn,keyLightBrightness,keyLightTemperature,cutaway,dimensions,outlets,height,onHeight:setHeight,onLookMode:setLookMode,gyroEnabled,door,onDogOccupied:setDogInside,doors,controls,toggleControl:changeControl,blindHeight,onBlindToggle:()=>setBlindHeight(h=>h>0?0:100),layout,edit,selected,onSelect:select,onMove:change,onAlexa,alexaPlaying}}/><SceneRendered onReady={setSceneReady}/></Suspense></Canvas>
+ <div ref={viewportRef} className={"canvas"+(full&&!compact?" canvas-full":"")}><Canvas shadows dpr={[1,1.5]} gl={{antialias:true,alpha:false}} camera={{position:[6.8,6.6,-4.2],fov:46}} onPointerMissed={()=>{if(edit)setSelected(null)}}><color attach="background" args={[light==='night'?'#181818':'#1b1b1b']}/><Suspense fallback={<ScenePending onReady={setSceneReady}/>}><Room {...{view,palette,light,keyLightOn,keyLightBrightness,keyLightTemperature,cutaway,dimensions,outlets,height,onHeight:setHeight,onLookMode:setLookMode,gyroEnabled,door,onDogOccupied:setDogInside,doors,controls,toggleControl:changeControl,blindHeight,onBlindToggle:()=>setBlindHeight(h=>h>0?0:100),layout,edit,selected,onSelect:select,onMove:change,onAlexa,alexaPlaying,spatialAudio}}/><SceneRendered onReady={setSceneReady}/></Suspense></Canvas>
  {!sceneReady&&<SceneLoading/>}
  {!compact&&<button className="fullscreen-toggle" onClick={fullscreen} aria-label={full?'Sair da tela cheia':'Tela cheia'} title={full?'Sair da tela cheia (F)':'Tela cheia (F)'}>{full?<Minimize size={18}/>:<Maximize size={18}/>}</button>}
  {view==='first'&&<>{mobile&&<button className="gyro-toggle" aria-pressed={gyroEnabled} onClick={toggleGyro}><Smartphone size={16}/>{gyroEnabled?'Giroscópio ligado':'Ativar giroscópio'}</button>}<button className={"walk-button"+(mobile?" compact-walk":"")+(lookMode!=='idle'||gyroEnabled?" walking":"")} id="walk-start">{mobile?"Mouse":"Clique para capturar o mouse · WASD / setas"}</button>{lookMode!=='idle'&&<div className="look-status"><span>{lookMode==='locked'?'Esc para liberar o mouse':lookMode==='fallback'?'Mouse guiado · Esc para sair':'Capturando mouse…'}</span>{lookMode==='fallback'&&<button onClick={()=>window.dispatchEvent(new Event('room-exit-look'))}>Sair</button>}</div>}</>}
@@ -121,7 +141,7 @@ function App(){
  <label className="field margin">Paredes e teto</label><Seg options={[{value:'auto',label:'Auto'},{value:'all',label:'Ocultar'},{value:'none',label:'Mostrar'}]} value={cutaway} onChange={setCutaway}/></Section>
  <Section title="Inspecionar"><Toggle label="Cotas e medidas" detail="Dimensões internas e aberturas" value={dimensions} onChange={setDimensions}/><Toggle label="Rótulos das tomadas" detail="IDs T1–T7 e alturas" value={outlets} onChange={setOutlets}/>{outlets&&<div className="outlets-list">{OUTLETS.map(o=><span key={o.id}><b>{o.id}</b> {o.side} <small>{format(o.h,3)}</small></span>)}</div>}</Section>
  <Section title="Interações">{<><div className="range-label"><span>Altura da mesa</span><output>{format(height)}</output></div><input className="slider" type="range" min=".72" max="1.2" step=".01" value={height} onChange={e=>setHeight(+e.target.value)} aria-label="Altura da mesa elétrica"/><div className="range-ends"><span>72 cm</span><span>120 cm</span></div></>}<Toggle label="Porta da sala" detail={!door&&dogInside?'Aguardando o cachorrinho sair…':undefined} value={door} onChange={setDoor}/>{palette==='project'&&<Toggle label="Portas do armário" detail={CABINET_KEYS.filter(k=>controls[k]).length+" de 4 abertas"} value={doors} onChange={setDoors}/>}<Toggle label="Persiana aberta" value={blindHeight>0} onChange={v=>setBlindHeight(v?100:0)}/><div className="range-label"><span>Altura da persiana</span><output>{blindHeight}% aberta</output></div><input className="slider" type="range" min="0" max="100" step="1" value={blindHeight} onChange={e=>setBlindHeight(+e.target.value)} aria-label="Altura da persiana"/><div className="range-ends"><span>Abaixada</span><span>Recolhida</span></div></Section>
- <Section title="Alexa"><p className="hint">{alexaFileName?alexaFileName:'Outra Vida · Armandinho'}</p><div className="file-actions"><button onClick={onAlexa}>{alexaFileName?(alexaPlaying?<Pause size={14}/>:<Play size={14}/>):<Music size={14}/>} {alexaFileName?(alexaPlaying?'Pausar':'Tocar'):'Abrir no Spotify'}</button><button onClick={()=>audioFileRef.current?.click()}><Upload size={14}/> Áudio local</button></div>{alexaFileName&&<button className="reset" onClick={clearAudio}><X size={14}/> Remover áudio local</button>}</Section>
+ <Section title="Alexa"><p className="hint">{alexaFileName?alexaFileName:'Selecione um arquivo de áudio para ouvir na sala (por exemplo, Outra Vida). O arquivo fica apenas neste aparelho.'}</p><div className="file-actions"><button onClick={onAlexa}>{alexaPlaying?<Pause size={14}/>:<Play size={14}/>} {alexaFileName?(alexaPlaying?'Pausar':'Tocar'):'Selecionar música'}</button>{alexaFileName&&<button onClick={()=>audioFileRef.current?.click()}><Upload size={14}/> Trocar áudio</button>}</div>{alexaFileName&&<><div className="range-label margin"><span>Volume</span><output>{alexaVolume}%</output></div><input className="slider" type="range" min="0" max="100" value={alexaVolume} onChange={e=>{const v=+e.target.value;setAlexaVolume(v);if(!spatialAudio.current&&audioRef.current)audioRef.current.volume=v/100}} aria-label="Volume da Alexa"/><button className="reset" onClick={clearAudio}><X size={14}/> Remover áudio local</button></>}</Section>
  <Section title="Luzes e telas"><Toggle label="Luz do teto" value={controls.ceiling} onChange={v=>changeControl('ceiling',v)}/>
  {palette==='project'?<><Toggle label="Luminária da janela" value={controls.windowLamp} onChange={v=>changeControl('windowLamp',v)}/><Toggle label="Luminária de piso" value={controls.floorLamp} onChange={v=>changeControl('floorLamp',v)}/></>:<><Toggle label="Luminária do canto" value={controls.beforeLamp} onChange={v=>changeControl('beforeLamp',v)}/><Toggle label="TV" value={controls.tv} onChange={v=>changeControl('tv',v)}/></>}
  <Toggle label="Monitor principal" value={controls.monitorMain} onChange={v=>changeControl('monitorMain',v)}/><Toggle label="Monitor secundário" value={controls.monitorSecondary} onChange={v=>changeControl('monitorSecondary',v)}/></Section>

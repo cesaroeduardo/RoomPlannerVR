@@ -11,6 +11,7 @@ import BeforeFurniture from './BeforeFurniture'
 import OfficeDog from './OfficeDog'
 import {SceneInteractions,useInteractions,sceneClick} from './SceneInteractions'
 import type {SceneControl,SceneStates} from './sceneControls'
+import type {SpatialAudioGraph} from './SpatialAudio'
 import {advanceBlind,blindSlatDistance,blindTransmission,SLAT_COUNT,type BlindMotion} from './blindMotion'
 import {ROOM,BEFORE_CAMERA_LAYOUT,BEFORE_DESK,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,moveChair,turnChair,normalize,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
 export type View='orbit'|'top'|'north'|'south'|'first'|'webcam'|'seat'
@@ -19,7 +20,7 @@ export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
 export type Cutaway='auto'|'all'|'none'
 export const xrStore=createXRStore({emulate:false,offerSession:false})
-export type SceneProps={onAlexa:()=>void,alexaPlaying:boolean,controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
+export type SceneProps={spatialAudio:RefObject<SpatialAudioGraph|null>,onAlexa:()=>void,alexaPlaying:boolean,controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
 const {width:W,length:L,notchX:N,notchZ:D,wall:T,ceiling:H,drop:B,door:DO,window:WI}=ROOM
 const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
@@ -247,6 +248,24 @@ function localPoint(p:Pose,x:number,y:number,z:number):Vec{
  const a=p.rotation*Math.PI/180
  return [p.x+x*Math.cos(a)+z*Math.sin(a),y,p.z-x*Math.sin(a)+z*Math.cos(a)]
 }
+function SpatialAudioRig({graph,desk,height,view}:{graph:RefObject<SpatialAudioGraph|null>,desk:Pose,height:number,view:View}){
+ const {gl,camera}=useThree(),xr=useXR(s=>s.session),pos=useMemo(()=>new THREE.Vector3(),[]),forward=useMemo(()=>new THREE.Vector3(),[]),up=useMemo(()=>new THREE.Vector3(),[]),rotation=useMemo(()=>new THREE.Quaternion(),[])
+ useFrame(()=>{
+  const audio=graph.current;if(!audio||audio.context.state!=='running')return
+  const cam=xr?gl.xr.getCamera():camera
+  cam.getWorldPosition(pos);cam.getWorldDirection(forward);cam.getWorldQuaternion(rotation);up.set(0,1,0).applyQuaternion(rotation)
+  // In overview views the virtual listener remains inside the room; in walk/seat/VR it follows the camera.
+  if(!xr&&(view==='orbit'||view==='top'))pos.set(W/2,1.45,L/2)
+  const [x,y,z]=localPoint(desk,.795,height+.044,-.235),t=audio.context.currentTime,l=audio.context.listener,p=audio.panner
+  if(p.positionX){p.positionX.setTargetAtTime(x,t,.03);p.positionY.setTargetAtTime(y,t,.03);p.positionZ.setTargetAtTime(z,t,.03)}else p.setPosition(x,y,z)
+  if(l.positionX){
+   l.positionX.setTargetAtTime(pos.x,t,.03);l.positionY.setTargetAtTime(pos.y,t,.03);l.positionZ.setTargetAtTime(pos.z,t,.03)
+   l.forwardX.setTargetAtTime(forward.x,t,.03);l.forwardY.setTargetAtTime(forward.y,t,.03);l.forwardZ.setTargetAtTime(forward.z,t,.03)
+   l.upX.setTargetAtTime(up.x,t,.03);l.upY.setTargetAtTime(up.y,t,.03);l.upZ.setTargetAtTime(up.z,t,.03)
+  }else{l.setPosition(pos.x,pos.y,pos.z);l.setOrientation(forward.x,forward.y,forward.z,up.x,up.y,up.z)}
+ })
+ return null
+}
 function WebcamAim({layout,height}:{layout:Layout,height:number}){
  const {camera}=useThree()
  useFrame(()=>{camera.position.set(...localPoint(layout.desk,-.20,height+.563,-.194));camera.lookAt(layout.chair.x,1.25,layout.chair.z)})
@@ -299,7 +318,7 @@ function World(p:SceneProps){
  if(p.view==='top'&&!xr)Object.assign(visible,{Norte:true,Sul:true,Oeste:true,Leste:true})
  // Manual cutaway hides all walls, except when entering VR or first person.
  const showRoof=!!xr||(p.view!=='top'&&(none||(!all&&roof)))
- return <><VRRig/><CameraRig key={p.view+(p.view==='seat'||p.view==='webcam'?p.palette:'')} view={p.view} dragging={dragging} layout={cameraLayout} before={before} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><Lighting mode={p.light} blindMotion={blindMotion}/><Architecture blindMotion={blindMotion} p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
+ return <><VRRig/><CameraRig key={p.view+(p.view==='seat'||p.view==='webcam'?p.palette:'')} view={p.view} dragging={dragging} layout={cameraLayout} before={before} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><SpatialAudioRig graph={p.spatialAudio} desk={cameraLayout.desk} height={p.height} view={p.view}/><Lighting mode={p.light} blindMotion={blindMotion}/><Architecture blindMotion={blindMotion} p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
  {p.palette==='original'?<BeforeFurniture seat={seat} seatActive={p.view==='seat'} light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/>)}
  <OfficeDog requested={p.door} sofa={p.palette==='original'?{x:1.90,z:3.00,rotation:0}:p.layout.sofa} desk={before?BEFORE_DESK:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>
  {!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
