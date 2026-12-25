@@ -2,6 +2,7 @@ import {type ReactNode,useMemo} from 'react'
 import {RoundedBox} from '@react-three/drei'
 import * as THREE from 'three'
 import type {ItemId,Vec} from './geometry'
+import HingedDoor from './HingedDoor'
 const dark='#30302f', metal='#191a1c', wood='#b9895b', fabric='#b8aa95', leaf='#536640'
 export function Box({p,s,c,r=0,rot=[0,0,0],em=0,map,children}:{p:Vec,s:Vec,c:string,r?:number,rot?:Vec,em?:number,map?:THREE.Texture,children?:ReactNode}){
  const mat=<meshStandardMaterial color={c} roughness={.84} metalness={0} map={map} emissive={c} emissiveIntensity={em}/>
@@ -59,7 +60,7 @@ export function Furniture({id,height,doors,light}:{id:ItemId,height:number,doors
  <Plant p={[-.7,.8,0]} size={.2}/><Cylinder p={[.75,.815,0]} top={.075} bottom={.075} h={.03} c={metal}/><Sphere p={[.75,.925,0]} s={[.115,.115,.115]} c="#ffe3ad" em={light*1.9}/><pointLight position={[.75,.95,.05]} color="#ffc886" intensity={light*4} distance={2}/></group>
  case 'cabinet':return <group><Box p={[0,1.25,0]} s={[1.6,2.5,.6]} c="#343332"/>
  <Box p={[0,.08,.29]} s={[1.56,.12,.01]} c="#282725"/>
- {Array.from({length:4},(_,i)=>{const left=i%2===0, hinge=-.8+i*.4+(left?.008:.392), sign=left?1:-1;return <group key={i} position={[hinge,1.27,.31]} rotation={[0,doors?(left?-Math.PI/2:Math.PI/2):0,0]}><Box p={[sign*.192,0,0]} s={[.384,2.43,.024]} c="#393836" r={.004}/><Box p={[sign*.34,-.05,.025]} s={[.016,.28,.027]} c="#141414" r={.006}/></group>})}</group>
+ {Array.from({length:4},(_,i)=>{const left=i%2===0, hinge=-.8+i*.4+(left?.008:.392), sign=left?1:-1;return <HingedDoor key={i} name={'cabinet-door-hinge-'+(i+1)} position={[hinge,1.27,.31]} angle={doors?(left?-Math.PI/2:Math.PI/2):0} seconds={doors?.48:.40} delay={.045*(doors?i:3-i)}><Box p={[sign*.192,0,0]} s={[.384,2.43,.024]} c="#393836" r={.004}/><Box p={[sign*.34,-.05,.025]} s={[.016,.28,.027]} c="#141414" r={.006}/></HingedDoor>})}</group>
  case 'sofa':return <group>
  <Box p={[0,.18,0]} s={[1.60,.36,.90]} c={fabric} r={.09}/>
  {[-.35,.35].map(x=><group key={x}><Box p={[x,.40,.05]} s={[.68,.19,.68]} c="#c2b6a4" r={.07}/><Box p={[x,.645,-.30]} s={[.68,.43,.19]} c="#c3b8a7" r={.08} rot={[-.11,0,0]}/></group>)}

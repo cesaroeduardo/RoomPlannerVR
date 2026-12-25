@@ -4,6 +4,7 @@ import {Html,Line,OrbitControls,OrthographicCamera,PerspectiveCamera,PointerLock
 import * as THREE from 'three'
 import {XR,XROrigin,useXR,createXRStore,useXRControllerLocomotion} from '@react-three/xr'
 import {Box,Furniture,landscapeTexture} from './Furniture'
+import HingedDoor from './HingedDoor'
 import {ROOM,ITEMS,OUTLETS,clearances,fit,snap,format,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
 export type View='orbit'|'top'|'north'|'south'|'west'|'east'|'first'
 export type Palette='project'|'original'
@@ -38,12 +39,12 @@ function Door({open}:{open:boolean}){
  return <group>
  {[DO.x,DO.x+DO.width].map(k=><Box key={k} p={[k,y,L-.01]} s={[.038,DO.height,.12]} c="#785539"/>)}
  <Box p={[DO.x+DO.width/2,DO.height,L-.01]} s={[DO.width+.053,.038,.12]} c="#785539"/>
- <group position={[x,0,z]} rotation={[0,open?-Math.PI/2:0,0]}>
+ <HingedDoor name="room-door-hinge" position={[x,0,z]} angle={open?-Math.PI/2:0} seconds={open?.56:.44}>
  <Box p={[-DO.width/2,.018+y,0]} s={[DO.width-.034,DO.height-.045,.043]} c="#a87445" r={.004}/>
  <Box p={[-DO.width/2,.03+y,-.024]} s={[DO.width-.105,DO.height-.14,.006]} c="#b38354"/>
  <Box p={[-DO.width+.12,1.02,-.043]} s={[.11,.025,.032]} c="#171717" r={.009}/>
  <Box p={[-DO.width+.12,1.02,.043]} s={[.11,.025,.032]} c="#171717" r={.009}/>
- </group></group>
+ </HingedDoor></group>
 }
 function Wall({side,children,visible}:{side:Side,children:ReactNode,visible:Record<Side,boolean>}){
  return <group visible={visible[side]}>{children}</group>
