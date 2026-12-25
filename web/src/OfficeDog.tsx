@@ -1,4 +1,4 @@
-import {useMemo,useRef,type RefObject} from 'react'
+import {useMemo,useRef,useLayoutEffect,type RefObject} from 'react'
 import {useFrame} from '@react-three/fiber'
 import * as THREE from 'three'
 import type {Pose,Vec} from './geometry'
@@ -35,6 +35,7 @@ function Skin({sections,position=[0,0,0],head=false,color=fawn,seed=3,flex}:{sec
   if(flex){const bent=g.clone(),p=bent.attributes.position;for(let i=0;i<p.count;i++){const q=curled(p.getX(i),p.getZ(i));p.setXYZ(i,q.x,p.getY(i),q.z)}bent.computeVertexNormals();g.morphAttributes.position=[bent.attributes.position];g.morphAttributes.normal=[bent.attributes.normal]}
   return g
  },[sections,head,color,seed,flex])
+ useLayoutEffect(()=>{if(flex&&mesh.current)mesh.current.updateMorphTargets()},[geometry,flex])
  useFrame(()=>{if(flex&&mesh.current?.morphTargetInfluences)mesh.current.morphTargetInfluences[0]=flex.current})
  return <mesh ref={mesh} position={position} geometry={geometry} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.82}/></mesh>
 }

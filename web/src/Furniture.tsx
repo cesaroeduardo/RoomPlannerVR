@@ -110,6 +110,17 @@ function ComputerTower({p,variant=0}:{p:Vec,variant?:number}){
  {[-.06,.06].map(x=><Box key={x} p={[x,.008,-.005]} s={[.028,.015,.30]} c="#111111" r={.003}/>)}
  </group>
 }
+function EchoDot({height}:{height:number}){
+ const fabric=materialMaps('fabric')
+ return <group name="Amazon Echo Dot 3ª geração cinza" position={[.795,height,-.235]}>
+ <mesh position={[0,.020,0]} castShadow receiveShadow><cylinderGeometry args={[.0485,.0495,.039,48]}/><meshStandardMaterial color="#77797c" map={fabric.color} bumpMap={fabric.bump} bumpScale={.0007} roughness={.98}/></mesh>
+ <Cylinder p={[0,.003,0]} top={.049} bottom={.046} h={.006} c="#4f5052"/>
+ <Cylinder p={[0,.040,0]} top={.048} bottom={.049} h={.005} c="#555658"/>
+ <Cylinder p={[0,.043,0]} top={.047} bottom={.047} h={.002} c="#333537"/>
+ <mesh position={[0,.044,0]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[.0456,.0476,48]}/><meshStandardMaterial color="#78848e" roughness={.5}/></mesh>
+ {[[0,-.025],[.025,0],[0,.025],[-.025,0]].map(([x,z],i)=><group key={i} position={[x,.0445,z]}><Cylinder p={[0,0,0]} top={.007} bottom={.007} h={.002} c="#4a4c50"/>{i===0||i===2?<><Box p={[0,.0015,0]} s={[.008,.001,.0012]} c="#a8aaad"/>{i===0&&<Box p={[0,.0015,0]} s={[.0012,.001,.008]} c="#a8aaad"/>}</>:<Cylinder p={[0,.0015,0]} top={.0018} bottom={.0018} h={.001} c="#aaaeb2"/>}</group>)}
+ </group>
+}
 function HuaweiRouter(){
  return <group name="Roteador Huawei Wi-Fi 6 preto (AX3-style)" position={[0,.72,-.045]}>
  <Box p={[0,.018,0]} s={[.225,.035,.148]} c="#1b1c1e" r={.006} surface="plastic"/>
@@ -321,7 +332,7 @@ export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLig
  </group>
  <Monitor p={[.32,height+.505,-.22]} w={.350} h={.579} angle={-.15} model="benq"/>
  <MacBookDock height={height}/>
- <Tablet height={height}/><DeskControl height={height} onHeight={onHeight}/><KeyLight height={height} p={[-.20,0,-.295]} on={keyLightOn} brightness={keyLightBrightness} temperature={keyLightTemperature}/><Microphone height={height}/>
+ <EchoDot height={height}/><Tablet height={height}/><DeskControl height={height} onHeight={onHeight}/><KeyLight height={height} p={[-.20,0,-.295]} on={keyLightOn} brightness={keyLightBrightness} temperature={keyLightTemperature}/><Microphone height={height}/>
  </group>
  case 'chair':return <group><Cylinder p={[0,.24,0]} top={.025} bottom={.035} h={.40} c={metal}/>
  {Array.from({length:5},(_,i)=><group key={i} rotation={[0,i*Math.PI*2/5,0]}><Box p={[0,.075,.17]} s={[.045,.045,.32]} c={metal} r={.01}/><Cylinder p={[0,.04,.30]} top={.035} bottom={.035} h={.038} rot={[0,0,Math.PI/2]} c="#111111"/></group>)}
