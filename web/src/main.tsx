@@ -6,7 +6,7 @@ import {AREA,ROOM,ITEMS,OUTLETS,DEFAULT_LAYOUT,STORAGE,V4_STORAGE,V3_STORAGE,PRE
 import './style.css'
 import {SceneLoading,ScenePending,SceneRendered} from './SceneLoading'
 import {newSceneStates,changeSceneControl,allCabinetDoors,CABINET_KEYS,type SceneControl} from './sceneControls'
-import {LayoutGrid,Compass,ArrowUp,ArrowDown,ArrowLeft,ArrowRight,PersonStanding,PanelRightOpen,PanelRightClose,X,RotateCcw,RotateCw,Download,Upload,RefreshCcw,ChevronDown,Camera,Maximize,Minimize,SlidersHorizontal,Check,Smartphone,Settings} from 'lucide-react'
+import {LayoutGrid,Compass,ArrowUp,ArrowDown,ArrowLeft,ArrowRight,PersonStanding,PanelRightOpen,PanelRightClose,X,RotateCcw,RotateCw,Download,Upload,RefreshCcw,ChevronDown,Camera,Maximize,Minimize,SlidersHorizontal,Check,Smartphone,Menu} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
 function ChairIcon({size=16,strokeWidth=1.7}:{size?:number,strokeWidth?:number}){return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="8" y="2.5" width="8" height="10" rx="3"/><path d="M7 13H5V9M17 13h2V9M7 13h10l1 3H6l1-3ZM12 16v4m-7 1 7-2 7 2M5 21v1m14-1v1"/></svg>}
 const VIEWS:{value:View,label:string,icon:ComponentType<{size?:number,strokeWidth?:number}>}[]=[{value:'orbit',label:'Órbita livre',icon:Compass},{value:'top',label:'Planta baixa',icon:LayoutGrid},{value:'north',label:'Norte',icon:ArrowUp},{value:'south',label:'Sul',icon:ArrowDown},{value:'first',label:'Primeira pessoa',icon:PersonStanding},{value:'webcam',label:'Webcam',icon:Camera},{value:'seat',label:'Sentado',icon:ChairIcon}]
@@ -17,11 +17,36 @@ function Section({title,children}:{title:string,children:ReactNode}){return <sec
 function Seg<T extends string>({options,value,onChange}:{options:{value:T,label:string}[],value:T,onChange:(v:T)=>void}){return <div className="segment">{options.map(o=><button key={o.value} aria-pressed={value===o.value} onClick={()=>onChange(o.value)}>{o.label}</button>)}</div>}
 const MOBILE_LAYOUT='(max-width: 850px), (any-pointer: coarse) and (max-width: 1366px)'
 function App(){
- const [view,setView]=useState<View>('orbit'),[palette,setPalette]=useState<Palette>('project'),[light,setLight]=useState<LightMode>('sunset'),[controls,setControls]=useState(newSceneStates),[keyLightBrightness,setKeyLightBrightness]=useState(45),[keyLightTemperature,setKeyLightTemperature]=useState(4500),[cutaway,setCutaway]=useState<Cutaway>('auto'),[dimensions,setDimensions]=useState(false),[outlets,setOutlets]=useState(false),[height,setHeight]=useState(.76),[dogInside,setDogInside]=useState(false),[blindHeight,setBlindHeight]=useState(100),[edit,setEdit]=useState(false),[selected,setSelected]=useState<ItemId|null>(null),[layout,setLayout]=useState<Layout>(initialLayout),[mobile,setMobile]=useState(()=>window.matchMedia(MOBILE_LAYOUT).matches),[sidebar,setSidebar]=useState(()=>!window.matchMedia(MOBILE_LAYOUT).matches),[viewMenu,setViewMenu]=useState(false),[step,setStep]=useState(90),[status,setStatus]=useState(''),[vr,setVr]=useState(false),[lookMode,setLookMode]=useState<LookMode>('idle'),[full,setFull]=useState(false),[gyroEnabled,setGyroEnabled]=useState(false),[sceneReady,setSceneReady]=useState(false)
+ const [view,setView]=useState<View>('orbit'),[palette,setPalette]=useState<Palette>('project'),[light,setLight]=useState<LightMode>('sunset'),[controls,setControls]=useState(newSceneStates),[keyLightBrightness,setKeyLightBrightness]=useState(45),[keyLightTemperature,setKeyLightTemperature]=useState(4500),[cutaway,setCutaway]=useState<Cutaway>('auto'),[dimensions,setDimensions]=useState(false),[outlets,setOutlets]=useState(false),[height,setHeight]=useState(.76),[dogInside,setDogInside]=useState(false),[blindHeight,setBlindHeight]=useState(100),[edit,setEdit]=useState(false),[selected,setSelected]=useState<ItemId|null>(null),[layout,setLayout]=useState<Layout>(initialLayout),[mobile,setMobile]=useState(()=>window.matchMedia(MOBILE_LAYOUT).matches),[sidebar,setSidebar]=useState(()=>!window.matchMedia(MOBILE_LAYOUT).matches),[viewMenu,setViewMenu]=useState(false),[step,setStep]=useState(90),[status,setStatus]=useState(''),[vr,setVr]=useState(false),[lookMode,setLookMode]=useState<LookMode>('idle'),[full,setFull]=useState(false),[gyroEnabled,setGyroEnabled]=useState(false),[sceneReady,setSceneReady]=useState(false),[sheetPercent,setSheetPercent]=useState(50),[sheetDragging,setSheetDragging]=useState(false)
  useEffect(()=>{const media=window.matchMedia(MOBILE_LAYOUT);const change=()=>{setMobile(media.matches);setSidebar(!media.matches);setViewMenu(false)};media.addEventListener('change',change);return()=>media.removeEventListener('change',change)},[])
  const compact=mobile&&!vr
+ const bodyRef=useRef<HTMLDivElement>(null),sheetDrag=useRef<{pointer:number,startY:number,startPercent:number,raw:number}|null>(null)
+ const clampSheet=(v:number)=>Math.max(20,Math.min(80,v))
+ const openSheet=()=>{setSheetPercent(50);setViewMenu(false);setSidebar(true)}
+ const closeSheet=()=>{sheetDrag.current=null;setSheetDragging(false);setViewMenu(false);setSidebar(false)}
+ const resizeStart=(e:React.PointerEvent<HTMLDivElement>)=>{
+  if(e.button!==0)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)
+  sheetDrag.current={pointer:e.pointerId,startY:e.clientY,startPercent:sheetPercent,raw:sheetPercent};setSheetDragging(true)
+ }
+ const resizeMove=(e:React.PointerEvent<HTMLDivElement>)=>{
+  const drag=sheetDrag.current,h=bodyRef.current?.getBoundingClientRect().height??0
+  if(!drag||drag.pointer!==e.pointerId||!h)return
+  drag.raw=drag.startPercent+(drag.startY-e.clientY)/h*100;setSheetPercent(clampSheet(drag.raw))
+ }
+ const resizeEnd=(e:React.PointerEvent<HTMLDivElement>)=>{
+  const drag=sheetDrag.current;if(!drag||drag.pointer!==e.pointerId)return
+  sheetDrag.current=null;setSheetDragging(false)
+  if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId)
+  if(e.type==='pointerup'&&drag.raw<15)closeSheet()
+ }
+ const resizeKey=(e:React.KeyboardEvent<HTMLDivElement>)=>{
+  if(!['ArrowUp','ArrowDown','Home','End','Escape'].includes(e.key))return;e.preventDefault()
+  if(e.key==='Escape'){closeSheet();return}
+  setSheetPercent(p=>e.key==='Home'?20:e.key==='End'?80:clampSheet(p+(e.key==='ArrowUp'?5:-5)))
+ }
+
  const availableViews=VIEWS.filter(v=>palette==='project'||!['webcam','seat'].includes(v.value)),currentView=availableViews.find(v=>v.value===view)??availableViews[0]
- const selectView=(v:View)=>{setView(v);setViewMenu(false);if(mobile)setSidebar(false);if(v!=='first')setGyroEnabled(false);if(['first','webcam','seat'].includes(v)){setEdit(false);setSelected(null);setLookMode('idle')}}
+ const selectView=(v:View)=>{setView(v);setViewMenu(false);if(mobile&&!compact)setSidebar(false);if(v!=='first')setGyroEnabled(false);if(['first','webcam','seat'].includes(v)){setEdit(false);setSelected(null);setLookMode('idle')}}
  const toggleGyro=async()=>{
   if(gyroEnabled){setGyroEnabled(false);return}
   if(typeof DeviceOrientationEvent==='undefined'){setStatus('Giroscópio indisponível neste navegador.');return}
@@ -60,7 +85,7 @@ function App(){
  const enterVR=async()=>{try{if(!vr){setStatus('WebXR requer navegador compatível e HTTPS (ou localhost).');return;}setEdit(false);await xrStore.enterVR()}catch{setStatus('Não foi possível iniciar VR. Verifique permissões e navegador do headset.')}}
  const dist=selected?clearances(selected,layout[selected]):null
  return <main className={"app"+(compact?" mobile-shell":"")}>{!compact&&<header className="topbar"><div className="identity"><div><h1>Meu escritório</h1><p className="subtitle">Projeto 2027 · RoomPlannerVR</p></div></div><div className="top-info"><span>Escala <strong>1:1</strong></span><span><strong>{AREA.toFixed(2).replace('.',',')} m²</strong></span></div><button className="vr-button" onClick={enterVR} title={vr?'Entrar em realidade virtual':'Disponível em navegador WebXR com HTTPS'}><QuestIcon/> Entrar em VR</button><button className="small-button" onClick={()=>{setSidebar(v=>!v);setViewMenu(false)}} aria-expanded={sidebar} aria-label={sidebar?'Recolher painel':'Abrir painel'}>{mobile?<SlidersHorizontal size={19}/>:sidebar?<PanelRightClose size={19}/>:<PanelRightOpen size={19}/>}</button></header>}
- <div className="body"><div className="viewport"><div className="view-bar" aria-label="Câmera">{availableViews.map(v=><button key={v.value} className={view===v.value?'active':''} aria-pressed={view===v.value} onClick={()=>selectView(v.value)} title={v.label}><v.icon size={15} strokeWidth={1.7}/>{v.label}</button>)}</div>
+ <div ref={bodyRef} className={"body"+(sheetDragging?" sheet-dragging":"")} style={compact?{"--sheet-size":(sidebar?sheetPercent:0)+"%"} as React.CSSProperties:undefined}><div className="viewport"><div className="view-bar" aria-label="Câmera">{availableViews.map(v=><button key={v.value} className={view===v.value?'active':''} aria-pressed={view===v.value} onClick={()=>selectView(v.value)} title={v.label}><v.icon size={15} strokeWidth={1.7}/>{v.label}</button>)}</div>
 
  <div ref={viewportRef} className={"canvas"+(full&&!compact?" canvas-full":"")}><Canvas shadows dpr={[1,1.5]} gl={{antialias:true,alpha:false}} camera={{position:[6.8,6.6,-4.2],fov:46}} onPointerMissed={()=>{if(edit)setSelected(null)}}><color attach="background" args={[light==='night'?'#181818':'#1b1b1b']}/><Suspense fallback={<ScenePending onReady={setSceneReady}/>}><Room {...{view,palette,light,keyLightOn,keyLightBrightness,keyLightTemperature,cutaway,dimensions,outlets,height,onHeight:setHeight,onLookMode:setLookMode,gyroEnabled,door,onDogOccupied:setDogInside,doors,controls,toggleControl:changeControl,blindHeight,onBlindToggle:()=>setBlindHeight(h=>h>0?0:100),layout,edit,selected,onSelect:select,onMove:change}}/><SceneRendered onReady={setSceneReady}/></Suspense></Canvas>
  {!sceneReady&&<SceneLoading/>}
@@ -69,8 +94,9 @@ function App(){
 
  {view==='top'&&<div className="compass"><b>N</b><svg width="30" height="42" viewBox="0 0 30 42"><path d="M15 4 24 28 15 23 6 28Z" fill="#e5e5e5"/><path d="M15 4v19l-9 5Z" fill="#979797"/></svg></div>}
  </div></div>
- {compact&&!sidebar&&<button className="mobile-settings" onClick={()=>{setSidebar(true);setViewMenu(false)}} aria-label="Abrir painel" aria-expanded={false} title="Configurações"><Settings size={22} strokeWidth={1.8}/></button>}
- {sidebar&&<><button className="sheet-backdrop" onClick={()=>setSidebar(false)} aria-label="Fechar controles"/><aside className="sidebar" role={mobile?'dialog':undefined} aria-modal={mobile?true:undefined} aria-label="Configurações"><div className="sheet-grabber" aria-hidden="true"/><div className="panel-head"><div><h2>Configurações</h2><p className="subtitle">Personalize seu espaço</p></div><button className="small-button" onClick={()=>setSidebar(false)} aria-label="Recolher painel"><X size={17}/></button></div>
+ {compact&&!sidebar&&<button className="mobile-settings" onClick={openSheet} aria-label="Abrir painel" aria-expanded={false} title="Configurações"><Menu size={23} strokeWidth={1.8}/></button>}
+ {(sidebar||compact)&&<>{!compact&&<button className="sheet-backdrop" onClick={()=>setSidebar(false)} aria-label="Fechar controles"/>}<aside className={"sidebar"+(compact?" split-sheet"+(sidebar?" sheet-open":" sheet-closed"):"")} role={mobile?'dialog':undefined} aria-modal={mobile&&!compact?true:undefined} aria-hidden={compact&&!sidebar?true:undefined} inert={compact&&!sidebar} aria-label="Configurações">{compact?<div className="sheet-resize" role="slider" tabIndex={sidebar?0:-1} aria-label="Altura do painel" aria-valuemin={20} aria-valuemax={80} aria-valuenow={Math.round(sheetPercent)} aria-valuetext={Math.round(sheetPercent)+"% da tela"} aria-orientation="vertical" onPointerDown={resizeStart} onPointerMove={resizeMove} onPointerUp={resizeEnd} onPointerCancel={resizeEnd} onLostPointerCapture={resizeEnd} onKeyDown={resizeKey}><span/></div>:<div className="sheet-grabber" aria-hidden="true"/>}<div className="panel-head"><div><h2>Configurações</h2><p className="subtitle">Personalize seu espaço</p></div><button className="small-button" onClick={compact?closeSheet:()=>setSidebar(false)} aria-label="Recolher painel"><X size={17}/></button></div>
+ <div className="sheet-content">
  {mobile&&<Section title="Vistas"><div className="mobile-views"><button className="mobile-view-trigger" aria-label="Vistas" aria-expanded={viewMenu} aria-haspopup="menu" onClick={()=>setViewMenu(v=>!v)}><currentView.icon size={16} strokeWidth={1.7}/><span>{currentView.label}</span><ChevronDown size={15} className={viewMenu?'rotated':''}/></button>{viewMenu&&<><div className="mobile-view-popover" role="menu" aria-label="Selecionar vista">{availableViews.map(v=><button role="menuitemradio" aria-checked={view===v.value} key={v.value} onClick={()=>selectView(v.value)}><v.icon size={15}/><span>{v.label}</span>{view===v.value&&<Check size={15}/>}</button>)}</div></>}</div></Section>}
  <Section title="Ambiente"><Seg options={[{value:'original',label:'Antes'},{value:'project',label:'Depois'}]} value={palette} onChange={v=>{setPalette(v);setEdit(false);setSelected(null);if(v==='original'&&['webcam','seat'].includes(view))setView('orbit')}}/><div className="palette"><i style={{background:palette==='project'?'#46433f':'#babbbd'}}/><i style={{background:palette==='project'?'#817a71':'#babbbd'}}/><i style={{background:palette==='project'?'#e6e1d7':'#e9edf4'}}/><i style={{background:'#b9895b'}}/><small>{palette==='project'?'Grafite · cinza quente · carvalho':'Cinza claro · branco azulado'}</small></div>
  <label className="field">Iluminação</label><Seg options={[{value:'day',label:'Dia'},{value:'sunset',label:'Fim de tarde'},{value:'night',label:'Noite'}]} value={light} onChange={setLight}/>
@@ -86,7 +112,7 @@ function App(){
  </div>}</Section>
  <Section title="Layout salvo"><p className="hint">As posições são salvas automaticamente neste navegador.</p><div className="file-actions"><button onClick={exportJSON}><Download size={14}/> Exportar JSON</button><button onClick={()=>fileRef.current?.click()}><Upload size={14}/> Importar JSON</button><input ref={fileRef} type="file" accept=".json,application/json" onChange={importJSON} hidden/></div><button className="reset" onClick={()=>{setLayout(DEFAULT_LAYOUT);setSelected(null);setEdit(false);setStatus('Layout padrão restaurado.')}}><RefreshCcw size={14}/> Restaurar layout padrão</button></Section></>}
  <footer>Projeto Escritório 2027 · RoomPlannerVR</footer>
- </aside></>}</div>
+ </div></aside></>}</div>
  {status&&<div role="status" className="toast">{status}<button onClick={()=>setStatus('')} aria-label="Fechar mensagem">×</button></div>}</main>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
