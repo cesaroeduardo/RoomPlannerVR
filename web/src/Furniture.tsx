@@ -217,15 +217,20 @@ function Tablet({height}:{height:number}){
  // iPad Pro 11-inch (2018): 247.6 × 178.5 × 5.9 mm.
  const picture=useMemo(makeTabletCursor,[])
  useEffect(()=>()=>picture.dispose(),[picture])
- return <group name="iPad Pro 2018" position={[-.20,height+.086,.015]} rotation={[.60,0,0]}>
- <Box p={[0,-.037,.015]} s={[.18,.065,.12]} c="#242424" r={.012} surface="metal"/>
+ return <group name="iPad Pro 2018" position={[-.20,height,.015]}>
+ {/* Stand stays level on the desk; the tablet alone tilts at 75 degrees. */}
+ <Box p={[0,.009,-.013]} s={[.145,.018,.105]} c="#242424" r={.006} surface="metal"/>
+ <Box p={[0,.055,-.027]} s={[.118,.105,.015]} c="#303236" r={.005} rot={[Math.PI/12,0,0]} surface="metal"/>
+ <Box p={[0,.010,.024]} s={[.155,.018,.014]} c="#2a2b2d" r={.003}/>
+ <group position={[0,.092,0]} rotation={[75*Math.PI/180,0,0]}>
  <Box p={[0,0,0]} s={[.2476,.0059,.1785]} c="#606267" r={.0028} surface="metal"/>
  <Box p={[0,.0032,0]} s={[.245,.001,.176]} c="#121315" r={.0005}/>
  <mesh position={[0,.0039,0]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[.235,.164]}/><meshStandardMaterial map={picture} emissiveMap={picture} emissive="#ffffff" emissiveIntensity={.33} roughness={.33}/></mesh>
  <Sphere p={[.120,.004,0]} s={[.0015,.0007,.0015]} c="#25262a"/>
  <Box p={[.124,0,0]} s={[.001,.0025,.009]} c="#161719" r={.0005}/>
- </group>
+ </group></group>
 }
+
 function MacBookDock({height}:{height:number}){
  const logo=useMemo(appleLogo,[]);useEffect(()=>()=>logo.dispose(),[logo])
  return <group name="Dual graphite MacBook stand" position={[-.77,height,-.17]}>
