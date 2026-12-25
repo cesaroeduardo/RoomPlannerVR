@@ -1,17 +1,18 @@
 import {useMemo,useRef,useState,type ReactNode} from 'react'
 import {useFrame,useThree,useLoader,type ThreeEvent} from '@react-three/fiber'
-import {Html,Line,OrbitControls,OrthographicCamera,PerspectiveCamera,PointerLockControls,useTexture} from '@react-three/drei'
+import {Html,Line,OrbitControls,OrthographicCamera,PerspectiveCamera,useTexture} from '@react-three/drei'
 import * as THREE from 'three'
 import {XR,XROrigin,useXR,createXRStore,useXRControllerLocomotion} from '@react-three/xr'
-import {Box,Furniture,landscapeTexture} from './Furniture'
+import {Box,Furniture} from './Furniture'
 import HingedDoor from './HingedDoor'
+import BeforeFurniture from './BeforeFurniture'
 import {ROOM,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
-export type View='orbit'|'top'|'north'|'south'|'west'|'east'|'first'
+export type View='orbit'|'top'|'north'|'south'|'first'|'webcam'|'seat'
 export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
 export type Cutaway='auto'|'all'|'none'
 export const xrStore=createXRStore({emulate:false,offerSession:false})
-export type SceneProps={view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,door:boolean,doors:boolean,blind:boolean,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
+export type SceneProps={view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,door:boolean,doors:boolean,blind:boolean,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
 const {width:W,length:L,notchX:N,notchZ:D,wall:T,ceiling:H,drop:B,door:DO,window:WI}=ROOM
 const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
@@ -22,12 +23,12 @@ function Floor(){
  const geom=useMemo(()=>{const shape=new THREE.Shape();shape.moveTo(0,0);shape.lineTo(N,0);shape.lineTo(N,D);shape.lineTo(W,D);shape.lineTo(W,L);shape.lineTo(0,L);shape.closePath();const g=new THREE.ShapeGeometry(shape);const pos=g.attributes.position;const uv=g.attributes.uv;for(let i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)/W,pos.getY(i)/L);g.rotateX(Math.PI/2);g.computeVertexNormals();return g},[])
  return <group><mesh geometry={geom} receiveShadow><meshStandardMaterial map={texture} color="#ffffff" side={THREE.DoubleSide} roughness={.55}/></mesh><Box p={[N/2,-.127,D/2]} s={[N,.25,D]} c="#77746e"/><Box p={[W/2,-.127,(L+D)/2]} s={[W,.25,L-D]} c="#77746e"/></group>
 }
-function Window({open}:{open:boolean}){
+function Window({open,mode}:{open:boolean,mode:LightMode}){
  const x=WI.x+WI.width/2,y=WI.bottom+WI.height/2
- const view=useMemo(landscapeTexture,[])
+ const view=useTexture(import.meta.env.BASE_URL+'textures/window-real-panorama.jpg');view.colorSpace=THREE.SRGBColorSpace;view.anisotropy=4
  return <group><Box p={[x,WI.bottom+.017,.012]} s={[WI.width+.04,.035,.16]} c="#b0aaa0" r={.003}/>
  <Box p={[x,y,-.12]} s={[WI.width,WI.height,.026]} c="#2a2a2b"/>
- <mesh position={[x,y,-.100]}><planeGeometry args={[WI.width-.07,WI.height-.07]}/><meshStandardMaterial map={view} roughness={.45} emissiveMap={view} emissive="#ffffff" emissiveIntensity={.65}/></mesh>
+ <mesh position={[x,y,-.100]}><planeGeometry args={[WI.width-.07,WI.height-.07]}/><meshStandardMaterial map={view} roughness={.45} emissiveMap={view} emissive="#ffffff" emissiveIntensity={mode==='night'?.06:mode==='sunset'?.42:.75}/></mesh>
  {[-1,0,1].map(i=><Box key={i} p={[x+i*(WI.width/2-.016),y,-.068]} s={[.032,WI.height,.07]} c="#242629"/>)}
  {[-1,1].map(i=><Box key={i} p={[x,y+i*(WI.height/2-.018),-.068]} s={[WI.width,.036,.07]} c="#242629"/>)}
  <Box p={[x,WI.bottom+WI.height+.026,.035]} s={[WI.width+.09,.055,.07]} c="#18191a"/>
@@ -59,7 +60,7 @@ function Architecture({p,visible,ceiling}:{p:SceneProps,visible:Record<Side,bool
  <Box p={[(b+N+T)/2,H/2,-T/2]} s={[N+T-b,H,T]} c={c.wall} surface="paint"/>
  <Box p={[(a+b)/2,WI.bottom/2,-T/2]} s={[WI.width,WI.bottom,T]} c={c.wall} surface="paint"/>
  <Box p={[(a+b)/2,(WI.bottom+WI.height+H)/2,-T/2]} s={[WI.width,H-WI.bottom-WI.height,T]} c={c.wall} surface="paint"/>
- <Window open={p.blind}/>
+ <Window open={p.blind} mode={p.light}/>
  <Box p={[(N+W+T)/2,H/2,D-T/2]} s={[W+T-N,H,T]} c={c.wall} surface="paint"/>
  </Wall>
  <Wall side="Leste" visible={visible}>
@@ -100,9 +101,9 @@ function Dimensions({top}:{top:boolean}){
  <Dim a={[WI.x,.035,-.13]} b={[WI.x+WI.width,.035,-.13]} text="Janela 1,55 m"/><Dim a={[DO.x,.035,L+.11]} b={[DO.x+DO.width,.035,L+.11]} text="Porta 0,95 m"/>
  {!top&&<><Dim a={[-.29,0,L+.32]} b={[-.29,H,L+.32]} text="2,586 m"/><Dim a={[.03,WI.bottom,.11]} b={[.03,WI.bottom+WI.height,.11]} text="1,40 m"/><Dim a={[N-.10,0,.11]} b={[N-.10,WI.bottom,.11]} text="0,906 m"/></>}</group>
 }
-function Electrical({top}:{top:boolean}){
+function Electrical({top,labels,visible}:{top:boolean,labels:boolean,visible:Record<Side,boolean>}){
  return <group>{OUTLETS.map(o=>{const x=o.x+(o.side==='Oeste'?.018:o.side==='Leste'?-.018:0),z=o.z+(o.side==='Sul'?-.018:0),rotation=o.side==='Oeste'?Math.PI/2:o.side==='Leste'?-Math.PI/2:Math.PI
- return <group key={o.id}><group position={[x,o.h,z]} rotation={[0,rotation,0]}><Box p={[0,0,0]} s={[.073,.125,.016]} c="#f0eee9" r={.004}/><Box p={[0,.024,.011]} s={[.035,.025,.005]} c="#4c544f" r={.003}/><Box p={[0,-.025,.011]} s={[.035,.025,.005]} c="#4c544f" r={.003}/></group><Label p={top?[x+(o.side==='Oeste'?.13:o.side==='Leste'?-.13:0),.25,z-(o.side==='Sul'?.15:0)]:[x,o.h+.13,z]} text={o.id+' · '+format(o.h,3)} kind="outlet"/></group>})}</group>
+ return <group key={o.id}><group visible={visible[o.side]} position={[x,o.h,z]} rotation={[0,rotation,0]}><Box p={[0,0,0]} s={[.073,.125,.016]} c="#f0eee9" r={.004}/><Box p={[0,.024,.011]} s={[.035,.025,.005]} c="#4c544f" r={.003}/><Box p={[0,-.025,.011]} s={[.035,.025,.005]} c="#4c544f" r={.003}/></group>{labels&&<Label p={top?[x+(o.side==='Oeste'?.13:o.side==='Leste'?-.13:0),.25,z-(o.side==='Sul'?.15:0)]:[x,o.h+.13,z]} text={o.id+' · '+format(o.h,3)} kind="outlet"/>}</group>})}</group>
 }
 function Selection({id,p,top}:{id:ItemId,p:Pose,top:boolean}){
  const it=ITEMS.find(x=>x.id===id)!
@@ -116,21 +117,46 @@ function Movable({id,p,dragging,setDragging}:{id:ItemId,p:SceneProps,dragging:bo
  function down(e:ThreeEvent<PointerEvent>){if(!p.edit||e.button!==0)return;e.stopPropagation();p.onSelect(id);const match=e.ray.intersectPlane(plane,new THREE.Vector3());if(!match)return;start.current={dx:pos.x-match.x,dz:pos.z-match.z};(e.target as unknown as Element).setPointerCapture(e.pointerId);setDragging(true)}
  function move(e:ThreeEvent<PointerEvent>){if(!start.current||!dragging)return;e.stopPropagation();const match=e.ray.intersectPlane(plane,new THREE.Vector3());if(match)p.onMove(id,fit(id,{...pos,x:snap(match.x+start.current.dx),z:snap(match.z+start.current.dz)}))}
  function up(e:ThreeEvent<PointerEvent>){if(!start.current)return;e.stopPropagation();start.current=null;(e.target as unknown as Element).releasePointerCapture(e.pointerId);setDragging(false)}
- return <group position={[pos.x,0,pos.z]} rotation={[0,pos.rotation*Math.PI/180,0]} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><Furniture id={id} height={p.height} doors={p.doors} light={colors[p.light].warm}/></group>
+ return <group position={[pos.x,0,pos.z]} rotation={[0,pos.rotation*Math.PI/180,0]} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><Furniture id={id} height={p.height} onHeight={p.onHeight} doors={p.doors} light={colors[p.light].warm}/></group>
 }
 function FirstPerson(){
- const {camera,gl}=useThree(), keys=useRef(new Set<string>())
- useEffect(()=>{camera.position.set(1.35,1.65,4.02);camera.lookAt(1.35,1.65,.5)},[camera])
- // Focus is managed by the browser pointer lock; keyboard handlers are scoped to this view.
- useFirstKeys(keys)
- useFrame((_,dt)=>{if(document.pointerLockElement!==gl.domElement)return;const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=f.clone().cross(new THREE.Vector3(0,1,0));const v=new THREE.Vector3();if(keys.current.has('KeyW'))v.add(f);if(keys.current.has('KeyS'))v.sub(f);if(keys.current.has('KeyD'))v.add(r);if(keys.current.has('KeyA'))v.sub(r);if(v.lengthSq())v.normalize().multiplyScalar(Math.min(dt,.05)*1.35);const x=THREE.MathUtils.clamp(camera.position.x+v.x,.13,W-.13),z=THREE.MathUtils.clamp(camera.position.z+v.z,.13,L-.13);if(!(x>N-.13&&z<D+.13)){camera.position.x=x;camera.position.z=z}camera.position.y=1.65})
- return <PointerLockControls selector="#walk-start"/>
+ const {camera,gl}=useThree()
+ const keys=useRef(new Set<string>()),look=useRef({yaw:0,pitch:0}),active=useRef(false)
+ useEffect(()=>{
+  camera.position.set(1.35,1.65,4.02);camera.rotation.order='YXZ';camera.rotation.set(0,0,0)
+  look.current={yaw:0,pitch:0};keys.current.clear()
+  const canvas=gl.domElement;canvas.tabIndex=0
+  const previousTouch=canvas.style.touchAction;canvas.style.touchAction='none'
+  canvas.focus({preventScroll:true})
+  let last:{x:number,y:number}|null=null,dragging=false
+  const validKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'])
+  const key=(e:KeyboardEvent)=>e.key.toLowerCase()
+  const down=(e:KeyboardEvent)=>{if(!validKeys.has(key(e))||['INPUT','SELECT','TEXTAREA'].includes((e.target as HTMLElement)?.tagName)||(e.target as HTMLElement)?.isContentEditable)return;e.preventDefault();keys.current.add(key(e))}
+  const up=(e:KeyboardEvent)=>keys.current.delete(key(e))
+  const blur=()=>{keys.current.clear();last=null;dragging=false}
+  const turn=(dx:number,dy:number)=>{if(!Number.isFinite(dx)||!Number.isFinite(dy))return;look.current.yaw-=dx*.003;look.current.pitch=THREE.MathUtils.clamp(look.current.pitch-dy*.003,-Math.PI/2+.045,Math.PI/2-.045);camera.rotation.set(look.current.pitch,look.current.yaw,0,'YXZ')}
+  const locked=()=>document.pointerLockElement===canvas
+  const mouse=(e:MouseEvent)=>{if(locked())turn(e.movementX,e.movementY)}
+  const pointerDown=(e:PointerEvent)=>{if(e.button!==0&&e.pointerType!=='touch')return;canvas.focus({preventScroll:true});active.current=true;dragging=true;last={x:e.clientX,y:e.clientY};try{canvas.setPointerCapture(e.pointerId)}catch{}}
+  const pointerMove=(e:PointerEvent)=>{if(locked())return;if(!(dragging||(active.current&&e.pointerType==='mouse'))){last=null;return}if(last)turn(e.clientX-last.x,e.clientY-last.y);last={x:e.clientX,y:e.clientY}}
+  const pointerUp=(e:PointerEvent)=>{dragging=false;last=null;try{if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId)}catch{}}
+  const leave=()=>{last=null}
+  const start=()=>{
+   active.current=true;canvas.focus({preventScroll:true})
+   // Safari/iPad has no dependable Pointer Lock; WASD and pointer drag work without it.
+   const ipad=/iPad|iPhone/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+   if(!ipad&&typeof canvas.requestPointerLock==='function')try{Promise.resolve(canvas.requestPointerLock()).catch(()=>{})}catch{}
+  }
+  const button=document.getElementById('walk-start')
+  button?.addEventListener('click',start);window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);document.addEventListener('mousemove',mouse)
+  canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerUp);canvas.addEventListener('pointerleave',leave)
+  return()=>{button?.removeEventListener('click',start);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);document.removeEventListener('mousemove',mouse);canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('pointerup',pointerUp);canvas.removeEventListener('pointercancel',pointerUp);canvas.removeEventListener('pointerleave',leave);canvas.style.touchAction=previousTouch;blur();active.current=false;if(locked()&&typeof document.exitPointerLock==='function')document.exitPointerLock()}
+ },[camera,gl])
+ useFrame((_,dt)=>{const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=f.clone().cross(new THREE.Vector3(0,1,0));const v=new THREE.Vector3(),k=keys.current;if(k.has('w')||k.has('arrowup'))v.add(f);if(k.has('s')||k.has('arrowdown'))v.sub(f);if(k.has('d')||k.has('arrowright'))v.add(r);if(k.has('a')||k.has('arrowleft'))v.sub(r);if(v.lengthSq())v.normalize().multiplyScalar(Math.min(dt,.05)*1.35);const x=THREE.MathUtils.clamp(camera.position.x+v.x,.13,W-.13),z=THREE.MathUtils.clamp(camera.position.z+v.z,.13,L-.13);if(!(x>N-.13&&z<D+.13)){camera.position.x=x;camera.position.z=z}camera.position.y=1.65})
+ return null
 }
 import {useEffect} from 'react'
-function useFirstKeys(keys:React.MutableRefObject<Set<string>>){
- useEffect(()=>{const down=(e:KeyboardEvent)=>{if(document.pointerLockElement)keys.current.add(e.code)},up=(e:KeyboardEvent)=>keys.current.delete(e.code),blur=()=>keys.current.clear();window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);keys.current.clear();if(document.pointerLockElement)document.exitPointerLock()}},[keys])
-}
-const views:Record<Exclude<View,'top'|'first'>,{pos:Vec,target:Vec}>={orbit:{pos:[6.8,6.6,-4.2],target:[1.4,1.0,2.46]},north:{pos:[1.38,1.65,4.15],target:[1.14,1.25,.65]},south:{pos:[1.22,1.65,.64],target:[1.43,1.2,4.4]},west:{pos:[5.4,1.65,2.46],target:[0,1.25,2.46]},east:{pos:[-2.6,1.65,2.46],target:[2.8,1.25,2.46]}}
+const views:Record<Exclude<View,'top'|'first'|'webcam'|'seat'>,{pos:Vec,target:Vec}>={orbit:{pos:[6.8,6.6,-4.2],target:[1.4,1.0,2.46]},north:{pos:[1.38,1.65,4.15],target:[1.14,1.25,.65]},south:{pos:[1.22,1.65,.64],target:[1.43,1.2,4.4]}}
 function VRRig(){
  const xr=useXR(s=>s.session), origin=useRef<THREE.Group>(null)
  useXRControllerLocomotion((velocity,turn,dt)=>{
@@ -141,11 +167,22 @@ function VRRig(){
  useEffect(()=>{if(xr&&origin.current){origin.current.position.set(1.4,0,3.92);origin.current.rotation.set(0,0,0)}},[xr])
  return <XROrigin ref={origin} disabled={!xr} position={[1.4,0,3.92]}/>
 }
-function CameraRig({view,dragging}:{view:View,dragging:boolean}){
+function localPoint(p:Pose,x:number,y:number,z:number):Vec{
+ const a=p.rotation*Math.PI/180
+ return [p.x+x*Math.cos(a)+z*Math.sin(a),y,p.z-x*Math.sin(a)+z*Math.cos(a)]
+}
+function WebcamAim({layout,height}:{layout:Layout,height:number}){
+ const {camera}=useThree()
+ useFrame(()=>{camera.position.set(...localPoint(layout.desk,-.20,height+.533,-.194));camera.lookAt(layout.chair.x,1.25,layout.chair.z)})
+ return null
+}
+function CameraRig({view,dragging,layout,height}:{view:View,dragging:boolean,layout:Layout,height:number}){
  const xr=useXR(s=>s.session), {size}=useThree()
 
  if(view==='top')return <><OrthographicCamera makeDefault position={[W/2,10,L/2]} up={[0,0,-1]} zoom={Math.min(size.width/4.5,size.height/6.5)} near={.01} far={50}/><OrbitControls key="top" target={[W/2,0,L/2]} enabled={!xr} enableRotate={false} enablePan={!dragging} enableZoom={!dragging} minZoom={55} maxZoom={350}/></>
  if(view==='first')return <><PerspectiveCamera makeDefault position={[1.35,1.65,4.02]} fov={74} near={.035} far={100}/>{!xr&&<FirstPerson/>}</>
+ if(view==='webcam')return <><PerspectiveCamera makeDefault position={localPoint(layout.desk,-.20,height+.533,-.194)} fov={65} near={.025} far={50}/>{!xr&&<WebcamAim layout={layout} height={height}/>}</>
+ if(view==='seat')return <><PerspectiveCamera makeDefault position={localPoint(layout.chair,0,1.25,-.13)} fov={76} near={.025} far={50}/><OrbitControls key="seat" target={[layout.chair.x,1.25,layout.chair.z]} enabled={!xr} enablePan={false} minDistance={.13} maxDistance={2.5} enableDamping dampingFactor={.08}/></>
  const v=views[view]
  return <><PerspectiveCamera makeDefault position={v.pos} fov={view==='orbit'?Math.min(78,46*Math.max(1,1.05/(size.width/size.height))):73} near={.03} far={100}/><OrbitControls key={view} target={v.target} enabled={!dragging&&!xr} enableDamping dampingFactor={.08} minDistance={.15} maxDistance={20} maxPolarAngle={Math.PI/2-.005}/></>
 }
@@ -153,19 +190,19 @@ function World(p:SceneProps){
  const [dragging,setDragging]=useState(false),xr=useXR(s=>s.session)
  const [hidden,setHidden]=useState({Norte:true,Sul:false,Oeste:false,Leste:true})
  const [roof,setRoof]=useState(false)
- useFrame(({camera})=>{if(xr||p.view==='first'||p.view==='top')return;const x=camera.position.x-center.x,z=camera.position.z-center.z;const m=Math.max(Math.abs(x),Math.abs(z),.01)
+ useFrame(({camera})=>{if(xr||p.view==='first'||p.view==='webcam'||p.view==='seat'||p.view==='top')return;const x=camera.position.x-center.x,z=camera.position.z-center.z;const m=Math.max(Math.abs(x),Math.abs(z),.01)
  const next={Norte:z<-.27*m,Sul:z>.27*m,Oeste:x<-.27*m,Leste:x>.27*m}
  if(Object.keys(next).some(k=>hidden[k as Side]!==next[k as Side]))setHidden(next);const nr=camera.position.y<H+.12;if(roof!==nr)setRoof(nr)})
- const all=p.cutaway==='all'||p.view==='top', none=p.cutaway==='none'||p.view==='first'||!!xr
+ const all=p.cutaway==='all'||p.view==='top', none=p.cutaway==='none'||p.view==='first'||p.view==='webcam'||p.view==='seat'||!!xr
  const visible:Record<Side,boolean>={Norte:none||(!all&&!hidden.Norte),Sul:none||(!all&&!hidden.Sul),Oeste:none||(!all&&!hidden.Oeste),Leste:none||(!all&&!hidden.Leste)}
  // Top view retains walls as the plan perimeter but hides roof and fixtures above the floor.
  if(p.view==='top'&&!xr)Object.assign(visible,{Norte:true,Sul:true,Oeste:true,Leste:true})
  // Manual cutaway hides all walls, except when entering VR or first person.
  const showRoof=!!xr||(p.view!=='top'&&(none||(!all&&roof)))
- return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging}/><Lighting mode={p.light}/><Architecture p={xr?{...p,view:'first'}:p} visible={visible} ceiling={showRoof}/>
- {ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture'&&i.id!=='shelves';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;if(!visible.Oeste&&i.id==='shelves')return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging}/>)}
+ return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging} layout={p.layout} height={p.height}/><Lighting mode={p.light}/><Architecture p={xr?{...p,view:'first'}:p} visible={visible} ceiling={showRoof}/>
+ {p.palette==='original'?<BeforeFurniture light={colors[p.light].warm}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging}/>)}
  {!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
- {!xr&&p.outlets&&<Electrical top={p.view==='top'}/>}
+ <Electrical top={p.view==='top'&&!xr} labels={p.outlets&&!xr} visible={visible}/>
  {!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}
  </>
 }

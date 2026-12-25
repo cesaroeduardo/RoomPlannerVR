@@ -24,7 +24,7 @@ test('stagger and reversal preserve current angle and settle closed',()=>{
 })
 import {restoreLegacyLayout,LAYOUT_VERSION} from './geometry.ts'
 test('uploaded arrangement is the new default with a rack in the west wall gap',()=>{
- assert.equal(LAYOUT_VERSION,3);assert.equal(DEFAULT_LAYOUT.desk.z,1.8);assert.equal(DEFAULT_LAYOUT.chair.z,1.75);assert.equal(DEFAULT_LAYOUT.sofa.z,1.8)
+ assert.equal(LAYOUT_VERSION,4);assert.equal(DEFAULT_LAYOUT.desk.z,1.8);assert.equal(DEFAULT_LAYOUT.chair.z,1.75);assert.equal(DEFAULT_LAYOUT.sofa.z,1.8)
  assert.equal(DEFAULT_LAYOUT.table.z,3);assert.equal(DEFAULT_LAYOUT.ac.z,1.9000000000000001);assert.ok(inside('pcRack',DEFAULT_LAYOUT.pcRack))
 })
 test('version 1 imports preserve positions and supply missing new rack',()=>{
@@ -41,4 +41,9 @@ test('four tiles in the source image each span exactly 60 cm',()=>{
  assert.ok(Math.abs(measuredRoom.length/FLOOR_REPEAT[1]/4-FLOOR_TILE_METERS)<1e-9)
 })
 
-test('rack is no taller than the lowest desk setting and shelves are centered',()=>{assert.equal(ITEMS.find(i=>i.id==='pcRack')!.height,.72);assert.equal(DEFAULT_LAYOUT.shelves.z,DEFAULT_LAYOUT.desk.z);const old={...DEFAULT_LAYOUT,shelves:{...DEFAULT_LAYOUT.shelves,z:2.13}};assert.equal(restoreLegacyLayout({version:2,layout:old}).shelves.z,DEFAULT_LAYOUT.desk.z)})
+test('rack is no taller than the lowest desk setting and floating shelves are removed safely',()=>{
+ assert.equal(ITEMS.find(i=>i.id==='pcRack')!.height,.72)
+ assert.ok(!ITEMS.some(i=>String(i.id)==='shelves'))
+ const legacy={...DEFAULT_LAYOUT,shelves:{x:.115,z:1.8,rotation:90}}
+ const migrated=restoreLegacyLayout({version:3,layout:legacy});assert.deepEqual(migrated,DEFAULT_LAYOUT);assert.ok(!('shelves' in migrated))
+})

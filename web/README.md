@@ -47,3 +47,9 @@ Madeira usa fotografia e mapa normal de carvalho; tecido, pintura e metal usam m
 **Imagens de referência:** fotografia de Moraine Lake, Banff, [Calm waters between mountains](https://commons.wikimedia.org/wiki/File:Calm_waters_between_mountains_(Unsplash).jpg), CC0, recortada para o quadro e fundo de tela. Interface macOS: imagens ilustrativas de suporte Apple ([desktop](https://support.apple.com/en-euro/guide/mac-help/mh40612/27/mac/27) e [Finder](https://support.apple.com/guide/mac-help/organize-your-files-in-the-finder-mchle9f0a1b2/mac)), reduzidas e compostas para os monitores; não são capturas de tela do proprietário. Apple e macOS são marcas de seus titulares. Os screenshots são usados como referências visuais, não como conteúdo do próprio software.
 
 Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle van Heerden (difusa e normal); [Potted Plant 02](https://polyhaven.com/a/potted_plant_02), Rico Cilliers (folha recortada da textura original).
+
+### Comparação e câmeras
+- **Antes** usa as posições dos atores de `Content/VRTemplate/Maps/NewRoom.umap`, com geometria dos FBX originais da estante, painel de TV e suporte de monitor; os móveis sem malha web são aproximados. **Depois** conserva o layout editável salvo separadamente.
+- **Webcam** simula a câmera 3D no centro superior do Alienware, acompanhando a altura da mesa. Não acessa a webcam real.
+- **Sentado** permite orbitar a partir da altura dos olhos da cadeira.
+- Na primeira pessoa, WASD/setas e arrastar para olhar funcionam sem Pointer Lock; use o clique no canvas para ativar o mouse/trackpad.

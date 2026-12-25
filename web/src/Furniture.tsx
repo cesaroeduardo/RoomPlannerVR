@@ -1,4 +1,4 @@
-import {type ReactNode,useMemo,useLayoutEffect,useRef} from 'react'
+import {type ReactNode,useMemo,useLayoutEffect,useRef,useEffect} from 'react'
 import {RoundedBox,useTexture} from '@react-three/drei'
 import * as THREE from 'three'
 import type {ItemId,Vec} from './geometry'
@@ -102,43 +102,93 @@ function ComputerTower({p,variant=0}:{p:Vec,variant?:number}){
  </group>
 }
 function Monitor({p,w,h,angle=0,model}:{p:Vec,w:number,h:number,angle?:number,model:'alienware'|'benq'}){
- const benq=model==='benq',bezel=benq?.032:.010,depth=benq?.060:.066
- const landscape=useTexture(import.meta.env.BASE_URL+'textures/'+(benq?'mac-portrait.jpg':'mac-desktop.jpg'));landscape.colorSpace=THREE.SRGBColorSpace;landscape.anisotropy=4
+ const benq=model==='benq',bezel=benq?.032:.010,depth=benq?.060:.025
+ const landscape=useTexture(import.meta.env.BASE_URL+'textures/'+(benq?'mac-portrait.jpg':'cursor-desktop.jpg'));landscape.colorSpace=THREE.SRGBColorSpace;landscape.anisotropy=4
  return <group position={p} rotation={[0,angle,0]}>
  <Box p={[0,0,0]} s={[w,h,depth]} c={benq?'#151515':'#1d1e20'} r={.009} surface="plastic"/>
  <mesh position={[0,.004,depth/2+.001]}><planeGeometry args={[w-bezel,h-bezel-.006]}/><meshStandardMaterial map={landscape} emissiveMap={landscape} emissive="#ffffff" emissiveIntensity={.32} roughness={.35}/></mesh>
+ {!benq&&<Box p={[0,-.028,-.032]} s={[w*.55,h*.56,.037]} c="#252628" r={.012} surface="plastic"/>}
  <Box p={[0,-h*.5+.010,depth/2+.003]} s={[w*.17,.003,.001]} c={benq?'#777777':'#bababa'}/>
  <Box p={[0,-h*.5-.050,-.025]} s={[.042,.10,.045]} c={metal} surface="metal"/>
  <Box p={[0,-h*.5-.098,.006]} s={[benq?.22:.23,.012,.18]} c={metal} r={.012} surface="metal"/>
  </group>
 }
+function RoundedPanel({position,width,height,depth,radius,color,emissive=0}:{position:Vec,width:number,height:number,depth:number,radius:number,color:string,emissive?:number}){
+ const geometry=useMemo(()=>{
+  const w=width/2,h=height/2,r=Math.min(radius,w,h),path=new THREE.Shape()
+  path.moveTo(-w+r,-h);path.lineTo(w-r,-h);path.quadraticCurveTo(w,-h,w,-h+r);path.lineTo(w,h-r);path.quadraticCurveTo(w,h,w-r,h);path.lineTo(-w+r,h);path.quadraticCurveTo(-w,h,-w,h-r);path.lineTo(-w,-h+r);path.quadraticCurveTo(-w,-h,-w+r,-h)
+  const g=new THREE.ExtrudeGeometry(path,{depth,bevelEnabled:false,curveSegments:10});g.translate(0,0,-depth/2);return g
+ },[width,height,depth,radius])
+ useEffect(()=>()=>geometry.dispose(),[geometry])
+ return <mesh position={position} geometry={geometry} castShadow receiveShadow><meshStandardMaterial color={color} emissive={color} emissiveIntensity={emissive} roughness={.44}/></mesh>
+}
 function KeyLight({height,p}:{height:number,p:Vec}){
  return <group position={[p[0],height,p[2]]}>
- <Box p={[0,-.012,0]} s={[.09,.065,.11]} c="#161616" r={.008} surface="metal"/>
- <Rod a={[0,.018,0]} b={[0,.76,0]} r={.016} c="#282828"/>
- <Rod a={[0,.66,0]} b={[0,.82,.075]} r={.012} c="#252525"/>
- <group position={[0,.83,.08]} rotation={[.18,-.16,0]}>
- <Box p={[0,0,0]} s={[.35,.25,.035]} c="#242427" r={.012} surface="plastic"/>
- <Box p={[0,0,.020]} s={[.326,.228,.009]} c="#e5e6e3" em={.30} r={.009}/>
- <Box p={[0,-.111,-.022]} s={[.09,.03,.025]} c="#222222" r={.006}/>
+ <Box p={[0,-.025,0]} s={[.082,.068,.072]} c="#161616" r={.008} surface="metal"/>
+ <Rod a={[0,.018,0]} b={[0,.846,0]} r={.015} c="#282828"/>
+ <Sphere p={[0,.85,0]} s={[.020,.020,.020]} c="#222222"/>
+ <group position={[0,.90,.006]} rotation={[.16,0,0]}>
+ <RoundedPanel position={[0,0,0]} width={.35} height={.25} depth={.030} radius={.042} color="#222326"/>
+ <RoundedPanel position={[0,0,.016]} width={.328} height={.228} depth={.003} radius={.034} color="#f2f1ec" emissive={.28}/>
+ <Box p={[0,-.117,-.017]} s={[.06,.025,.018]} c="#222222" r={.004}/>
  </group></group>
 }
 function Microphone({height}:{height:number}){
- const a:Vec=[.87,height+.035,.255],b:Vec=[.82,height+.48,.19],c:Vec=[.30,height+.36,.30],d:Vec=[.21,height+.33,.32]
+ // C-clamp grips the right-hand vertical edge and underside, not a freestanding base.
+ const a:Vec=[.958,height-.012,-.105],b:Vec=[.82,height+.50,.035],c:Vec=[.34,height+.38,.28],d:Vec=[.24,height+.365,.30]
  return <group>
- <Box p={[.87,height-.021,.255]} s={[.075,.07,.09]} c="#191919" r={.005} surface="metal"/>
- <Rod a={a} b={b} r={.012} c="#222225"/><Rod a={[a[0]-.027,a[1]+.04,a[2]]} b={[b[0]-.027,b[1],b[2]]} r={.009}/>
+ <Box p={[.958,height-.028,-.105]} s={[.026,.10,.056]} c="#1a1a1b" r={.004} surface="metal"/>
+ <Box p={[.929,height-.068,-.105]} s={[.078,.018,.056]} c="#1a1a1b" r={.003} surface="metal"/>
+ <Box p={[.934,height-.006,-.105]} s={[.035,.012,.052]} c="#222222" r={.003} surface="metal"/>
+ <Cylinder p={[.925,height-.091,-.105]} top={.012} bottom={.012} h={.045} c="#212121"/>
+ <Rod a={a} b={b} r={.012} c="#222225"/><Rod a={[a[0]-.027,a[1],a[2]-.018]} b={[b[0]-.025,b[1],b[2]-.018]} r={.009}/>
  <Rod a={b} b={c} r={.013}/><Rod a={[b[0],b[1]-.025,b[2]-.027]} b={[c[0],c[1]-.025,c[2]-.027]} r={.009}/>
- <Sphere p={b} s={[.025,.025,.025]} c="#292929"/><Sphere p={c} s={[.023,.023,.023]} c="#242424"/><Rod a={c} b={d} r={.011}/>
- <group position={d} rotation={[.15,0,Math.PI/2-.14]}><Cylinder p={[0,0,0]} top={.032} bottom={.035} h={.145} c="#232326"/><Cylinder p={[0,.061,0]} top={.033} bottom={.033} h={.045} c="#39393a"/>
- {Array.from({length:7},(_,i)=><Cylinder key={i} p={[0,.044+i*.006,0]} top={.034} bottom={.034} h={.0015} c="#1a1a1a"/>)}</group>
+ <Sphere p={b} s={[.025,.025,.025]} c="#292929"/><Sphere p={c} s={[.023,.023,.023]} c="#242424"/><Rod a={c} b={d} r={.010}/>
+ {/* SoloCast: compact rounded body, metal grille, mute surface and red status LED. */}
+ <group position={d}>
+ <Cylinder p={[0,-.013,0]} top={.013} bottom={.013} h={.026} c="#141414"/>
+ <Box p={[0,-.070,0]} s={[.061,.118,.059]} c="#1b1b1d" r={.025} surface="plastic"/>
+ <Box p={[0,-.093,0]} s={[.062,.062,.060]} c="#363638" r={.021} surface="metal"/>
+ {Array.from({length:8},(_,i)=><Box key={i} p={[0,-.069-i*.006,.0305]} s={[.041,.0015,.001]} c="#171719"/>)}
+ <Sphere p={[0,-.043,.0305]} s={[.003,.003,.0017]} c="#ef3f39" em={1.5}/>
+ <Box p={[0,-.028,.030]} s={[.025,.004,.001]} c="#bdbdbd"/>
+ <Box p={[0,-.131,0]} s={[.039,.003,.038]} c="#272729" r={.001}/>
+ </group>
+ </group>
+}
+function DeskControl({height,onHeight}:{height:number,onHeight?:(x:number)=>void}){
+ const display=useMemo(()=>{
+  const canvas=document.createElement('canvas');canvas.width=384;canvas.height=240;const c=canvas.getContext('2d')!
+  c.fillStyle='#131419';c.fillRect(0,0,384,240)
+  c.textAlign='center';c.fillStyle='#d6e4ff';c.font='bold 56px monospace';c.fillText((height*100).toFixed(1),194,95)
+  c.font='28px sans-serif';c.fillText('⌃',55,90);c.fillText('⌄',55,173);c.fillText('◷',331,91)
+  c.font='26px sans-serif';c.fillText('Ⅰ',144,166);c.fillText('Ⅱ',214,166);c.fillText('Ⅲ',284,166)
+  c.font='20px sans-serif';c.fillStyle='#a6abb5';c.fillText('ELEMENTS',194,214)
+  const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;return t
+ },[height])
+ useEffect(()=>()=>display.dispose(),[display])
+ const adjust=(delta:number)=>onHeight?.(Math.min(1.20,Math.max(.72,Math.round((height+delta)*100)/100)))
+ return <group position={[.815,height+.0015,.285]} rotation={[-Math.PI/2,0,0]}>
+ <RoundedPanel position={[0,0,0]} width={.125} height={.078} depth={.003} radius={.012} color="#292a2e"/>
+ <RoundedPanel position={[0,0,.002]} width={.113} height={.066} depth={.002} radius={.009} color="#101116"/>
+ <mesh position={[0,0,.0035]}><planeGeometry args={[.108,.061]}/><meshStandardMaterial map={display} emissiveMap={display} emissive="#ffffff" emissiveIntensity={.25} roughness={.26}/></mesh>
+ {[.01,-.01].map((v,i)=><mesh key={v} position={[-.039,i?-.011:.012,.005]} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();adjust(v)}}><planeGeometry args={[.027,.025]}/><meshBasicMaterial transparent opacity={0} depthWrite={false}/></mesh>)}
+ </group>
+}
+function Tablet({height}:{height:number}){
+ const picture=useTexture(import.meta.env.BASE_URL+'textures/moraine-lake.jpg');picture.colorSpace=THREE.SRGBColorSpace
+ return <group position={[-.20,height+.072,.005]} rotation={[.53,0,0]}>
+ <Box p={[0,-.031,.015]} s={[.20,.055,.13]} c="#242424" r={.012} surface="metal"/>
+ <Box p={[0,0,0]} s={[.266,.008,.181]} c="#232326" r={.0035} surface="metal"/>
+ <mesh position={[0,.0045,0]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[.248,.164]}/><meshStandardMaterial map={picture} emissiveMap={picture} emissive="#ffffff" emissiveIntensity={.28} roughness={.35}/></mesh>
+ <Sphere p={[0,.005,-.087]} s={[.002,.0007,.002]} c="#0a0a0a"/>
  </group>
 }
 function LandscapeFrame(){
  const photo=useTexture(import.meta.env.BASE_URL+'textures/moraine-lake.jpg');photo.colorSpace=THREE.SRGBColorSpace;photo.anisotropy=4
  return <group><Box p={[0,1.54,0]} s={[1.6,1,.038]} c="#202020" surface="wood"/><Box p={[0,1.54,.023]} s={[1.54,.94,.018]} c="#ded7cb"/><mesh position={[0,1.54,.034]}><planeGeometry args={[1.46,.86]}/><meshStandardMaterial map={photo} roughness={.83}/></mesh></group>
 }
-export function Furniture({id,height,doors,light}:{id:ItemId,height:number,doors:boolean,light:number}){
+export function Furniture({id,height,doors,light,onHeight}:{id:ItemId,height:number,doors:boolean,light:number,onHeight?:(x:number)=>void}){
  switch(id){
  case 'desk':return <group>
  <Box p={[0,height-.024,0]} s={[1.9,.048,.75]} c={wood} r={.02} surface="wood"/>
@@ -152,11 +202,17 @@ export function Furniture({id,height,doors,light}:{id:ItemId,height:number,doors
  <Box p={[.075,height+.066,-.23]} s={[1.12,.035,.25]} c="#353331" r={.009} surface="wood"/>
  {[-.44,.58].map(x=><Box key={x} p={[x,height+.027,-.23]} s={[.075,.054,.22]} c="#262626" r={.005} surface="metal"/>)}
  <Monitor p={[-.20,height+.3475,-.245]} w={.556} h={.325} model="alienware"/>
+ <group name="webcam" position={[-.20,height+.533,-.234]}>
+ <Box p={[0,-.019,-.006]} s={[.037,.027,.035]} c="#202123" r={.004}/>
+ <RoundedPanel position={[0,0,0]} width={.082} height={.034} depth={.031} radius={.010} color="#232426"/>
+ <Cylinder p={[0,0,.017]} top={.011} bottom={.011} h={.004} c="#100f12" rot={[Math.PI/2,0,0]}/>
+ <Sphere p={[0,0,.020]} s={[.0065,.0065,.0025]} c="#323e4d"/>
+ <Sphere p={[.026,.005,.016]} s={[.0015,.0015,.001]} c="#adadaf"/>
+ </group>
  <Monitor p={[.32,height+.475,-.22]} w={.350} h={.579} angle={-.15} model="benq"/>
  <Box p={[-.76,height+.027,-.18]} s={[.15,.054,.15]} c={metal} r={.012}/>
  <Box p={[-.76,height+.18,-.18]} s={[.029,.30,.23]} c="#a6a5a1" r={.006}/>
- <group position={[.66,height+.067,.04]} rotation={[-.55,0,0]}><Box p={[0,0,0]} s={[.20,.015,.26]} c="#232423" r={.01}/><Box p={[0,.009,0]} s={[.182,.006,.24]} c="#62717b" r={.008}/></group>
- <KeyLight height={height} p={[-.85,0,-.13]}/><Microphone height={height}/>
+ <Tablet height={height}/><DeskControl height={height} onHeight={onHeight}/><KeyLight height={height} p={[-.20,0,-.33]}/><Microphone height={height}/>
  </group>
  case 'chair':return <group><Cylinder p={[0,.24,0]} top={.025} bottom={.035} h={.40} c={metal}/>
  {Array.from({length:5},(_,i)=><group key={i} rotation={[0,i*Math.PI*2/5,0]}><Box p={[0,.075,.17]} s={[.045,.045,.32]} c={metal} r={.01}/><Cylinder p={[0,.04,.30]} top={.035} bottom={.035} h={.038} rot={[0,0,Math.PI/2]} c="#111111"/></group>)}
@@ -177,7 +233,6 @@ export function Furniture({id,height,doors,light}:{id:ItemId,height:number,doors
  <Box p={[0,.60,-.39]} s={[1.48,.39,.12]} c={fabric} r={.055}/></group>
  case 'table':return <group><Cylinder p={[0,.51,0]} top={.21} bottom={.21} h={.036} c={wood}/>{[0,1,2].map(i=><Rod key={i} a={[Math.cos(i*2.094)*.15,0,Math.sin(i*2.094)*.15]} b={[Math.cos(i*2.094)*.11,.50,Math.sin(i*2.094)*.11]} r={.013}/>)}<Plant p={[0,.53,0]} size={.13}/></group>
  case 'lamp':return <group><Cylinder p={[0,.03,0]} top={.14} bottom={.14} h={.06} c={metal}/><Rod a={[0,.045,0]} b={[0,1.25,0]} r={.015}/><Rod a={[0,1.25,0]} b={[0,1.58,.15]} r={.014}/><Rod a={[0,1.58,.15]} b={[0,1.52,.31]} r={.014}/><Cylinder p={[0,1.45,.31]} top={.065} bottom={.155} h={.14} c={metal}/><Sphere p={[0,1.38,.31]} s={[.071,.028,.071]} c="#ffdeb0" em={light*2}/><spotLight position={[0,1.37,.31]} angle={.8} penumbra={.8} intensity={light*4} color="#ffd39b" distance={2.0}/></group>
- case 'shelves':return <group>{[1.59,1.99].map((y,i)=><group key={y}><Box p={[0,y,0]} s={[1.9,.045,.23]} c="#383633" r={.005}/><Box p={[0,y-.027,.075]} s={[1.83,.008,.014]} c="#ffcb85" em={light*3}/><pointLight position={[0,y-.07,.12]} color="#ffbe73" intensity={light*3} distance={1.3}/><Plant p={[i?.7:-.72,y+.025,0]} size={.13} hang={!!i}/>{Array.from({length:5},(_,j)=><Box key={j} p={[-.1+j*.055,y+.105,0]} s={[.045,.16,.14]} c={['#686358','#888378','#b8aa94','#464640','#a28870'][j]}/>)}</group>)}</group>
  case 'picture':return <LandscapeFrame/>
  case 'pcRack':return <group>
  {/* Open frame: top at minimum desk height, no side or rear panels. */}
