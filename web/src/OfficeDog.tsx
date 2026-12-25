@@ -3,19 +3,36 @@ import {useFrame} from '@react-three/fiber'
 import * as THREE from 'three'
 import type {Pose,Vec} from './geometry'
 
-const fawn='#c5a98a',tan='#d3ab80',nose='#665047'
-function Coat({position,size,pattern=false,color=fawn}:{position:Vec,size:Vec,pattern?:boolean,color?:string}){
- const geometry=useMemo(()=>{
-  const g=new THREE.SphereGeometry(1,32,24),p=g.attributes.position
-  if(pattern){
-   const colors=new Float32Array(p.count*3),base=new THREE.Color(fawn),dapple=new THREE.Color('#9e8877'),light=new THREE.Color('#dfc5a9')
-   const spots=[[.72,.50,-.40],[-.85,.25,.18],[.71,-.15,.66],[-.32,.91,.29],[.14,.68,-.79],[-.78,-.23,-.62],[.19,-.83,.43]]
-   for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);let d=10;for(const [a,b,c] of spots){d=Math.min(d,Math.hypot((x-a)*1.05,(y-b)*1.15,(z-c)*.8))}const edge=.40+.055*Math.sin(x*29+z*16)*Math.cos(y*21);const mix=1-THREE.MathUtils.smoothstep(d,edge-.03,edge+.035);const c=base.clone().lerp(light,Math.max(0,-y)*.20).lerp(dapple,mix);colors.set([c.r,c.g,c.b],3*i)}
-   g.setAttribute('color',new THREE.BufferAttribute(colors,3))
-  }return g
- },[pattern])
- return <mesh position={position} scale={size} geometry={geometry} castShadow receiveShadow><meshStandardMaterial color={pattern?'#ffffff':color} vertexColors={pattern} roughness={.88}/></mesh>
+// Poco: muted cream/isabella merle, medium brown-taupe patches, tan points,
+// pale blue-grey eyes, brown-pink nose and soft hanging ears.
+const fawn='#c4b5a2',tan='#c39b75',nose='#9b786e'
+const fract=(n:number)=>n-Math.floor(n)
+const hash=(x:number,y:number,z:number,seed:number)=>fract(Math.sin(x*127.1+y*311.7+z*74.7+seed*19.7)*43758.5453)
+function noise(x:number,y:number,z:number,seed:number){const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),f=(v:number)=>v*v*(3-2*v),u=f(x-X),v=f(y-Y),w=f(z-Z),m=THREE.MathUtils.lerp;return m(m(m(hash(X,Y,Z,seed),hash(X+1,Y,Z,seed),u),m(hash(X,Y+1,Z,seed),hash(X+1,Y+1,Z,seed),u),v),m(m(hash(X,Y,Z+1,seed),hash(X+1,Y,Z+1,seed),u),m(hash(X,Y+1,Z+1,seed),hash(X+1,Y+1,Z+1,seed),u),v),w)}
+function coatColors(g:THREE.BufferGeometry,baseColor:string,seed:number,head=false,realUnits=false){
+ const p=g.attributes.position,colors=new Float32Array(p.count*3),base=new THREE.Color(baseColor),patch=new THREE.Color('#87786d'),fleck=new THREE.Color('#dbccba'),point=new THREE.Color(tan),scale=realUnits?30:3.6
+ for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),u=x*scale,v=y*scale,w=z*scale
+  const n=.64*noise(u,v,w,seed)+.23*noise(u*2.8+5,v*2.8,w*2.8,seed)+.13*noise(u*7,v*7+2,w*7,seed),island=THREE.MathUtils.smoothstep(n,.46,.61),mottle=noise(u*9,v*9,w*9,seed)
+  const c=base.clone().lerp(patch,island*(head?.66:.92)).lerp(fleck,THREE.MathUtils.smoothstep(mottle,.58,.86)*.27)
+  if(head)c.lerp(point,THREE.MathUtils.smoothstep(z,.035,.135)*.65)
+  colors.set([c.r,c.g,c.b],i*3)
+ }g.setAttribute('color',new THREE.BufferAttribute(colors,3));return g
 }
+function Coat({position,size,pattern=false,color=fawn,seed=4}:{position:Vec,size:Vec,pattern?:boolean,color?:string,seed?:number}){
+ const geometry=useMemo(()=>{const g=new THREE.SphereGeometry(1,48,32);return pattern?coatColors(g,color,seed):g},[pattern,color,seed])
+ return <mesh position={position} scale={size} geometry={geometry} castShadow receiveShadow><meshStandardMaterial color={pattern?'#ffffff':color} vertexColors={pattern} roughness={.83}/></mesh>
+}
+type Section=[number,number,number,number] // z, center y, horizontal radius, vertical radius
+function Skin({sections,position=[0,0,0],head=false,color=fawn,seed=3}:{sections:Section[],position?:Vec,head?:boolean,color?:string,seed?:number}){
+ const geometry=useMemo(()=>{const vertices:number[]=[],indices:number[]=[],rows=84,sides=42
+  const cat=(a:number,b:number,c:number,d:number,t:number)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t)
+  for(let j=0;j<=rows;j++){const f=j/rows*(sections.length-1),i=Math.min(sections.length-2,Math.floor(f)),t=f-i;const sec=sections[i],next=sections[i+1],prev=sections[Math.max(0,i-1)],after=sections[Math.min(sections.length-1,i+2)];const q=sec.map((v,k)=>cat(prev[k],v,next[k],after[k],t));for(let k=0;k<=sides;k++){const a=k/sides*Math.PI*2;vertices.push(Math.max(.001,q[2])*Math.cos(a),q[1]+Math.max(.001,q[3])*Math.sin(a),q[0]);if(j<rows&&k<sides){const n=j*(sides+1)+k,m=n+sides+1;indices.push(n,n+1,m,n+1,m+1,m)}}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();return coatColors(g,color,seed,head,true)
+ },[sections,head,color,seed])
+ return <mesh position={position} geometry={geometry} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.82}/></mesh>
+}
+const torso:Section[]=[[-.272,.155,.006,.006],[-.238,.155,.054,.062],[-.184,.163,.079,.079],[-.09,.163,.085,.080],[.027,.166,.082,.074],[.128,.174,.087,.094],[.194,.193,.071,.083],[.238,.216,.057,.062],[.273,.246,.033,.035],[.281,.247,.003,.003]]
+const skull:Section[]=[[-.075,.005,.004,.004],[-.056,.013,.044,.054],[-.015,.012,.061,.066],[.025,-.002,.052,.053],[.058,-.021,.044,.035],[.091,-.028,.036,.028],[.139,-.031,.028,.024],[.153,-.030,.020,.018],[.16,-.03,.003,.003]]
 type Waypoint={t:number,p:Vec}
 const front=(p:Pose,d:number,y=0):Vec=>[p.x+Math.sin(p.rotation*Math.PI/180)*d,y,p.z+Math.cos(p.rotation*Math.PI/180)*d]
 function route(sofa:Pose,before:boolean):Waypoint[]{
@@ -61,25 +78,32 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{reque
  })
  return <group ref={root} visible={false} name="isabella-dapple-dachshund">
  <group ref={body}>
- <Coat position={[0,.165,-.035]} size={[.080,.083,.222]} pattern/>
- <Coat position={[0,.155,.145]} size={[.083,.088,.112]} pattern/>
- <Coat position={[0,.142,-.185]} size={[.078,.074,.085]} pattern/>
- <Coat position={[0,.204,.205]} size={[.063,.082,.09]} color={tan}/>
- <group ref={head} position={[0,.249,.253]}>
- <Coat position={[0,0,0]} size={[.065,.066,.088]} pattern/>
- <Coat position={[0,-.029,.082]} size={[.043,.041,.079]} color={tan}/>
- <Coat position={[0,-.023,.148]} size={[.028,.024,.019]} color={nose}/>
+ <Skin sections={torso} seed={9}/>
+ {/* The blue/grey collar is visible in the reference photographs. */}
+ <mesh position={[0,.217,.223]} rotation={[1.08,0,0]}><torusGeometry args={[.061,.006,8,36]}/><meshStandardMaterial color="#4b656a" roughness={.9}/></mesh>
+ <group ref={head} position={[0,.252,.256]}>
+ <Skin sections={skull} color="#b4a396" seed={18} head/>
+ <Coat position={[0,-.030,.147]} size={[.026,.023,.021]} color={nose}/>
  {[-1,1].map(side=><group key={side}>
- <Coat position={[side*.052,.005,.046]} size={[.012,.012,.013]} color="#322927"/>
- <Coat position={[side*.055,.010,.051]} size={[.003,.003,.003]} color="#f5ecde"/>
- <group position={[side*.055,-.008,-.020]} rotation={[.20,0,side*.09]}><Coat position={[side*.007,-.058,.01]} size={[.022,.082,.047]} color="#a88b72"/><Coat position={[side*.013,-.071,.012]} size={[.015,.060,.033]} color="#cfb39a"/></group>
+ <Coat position={[side*.014,-.026,.164]} size={[.006,.004,.003]} color="#604b47"/>
+ <group position={[side*.046,.013,.036]} rotation={[0,side*.68,0]}>
+ <Coat position={[0,.022,-.008]} size={[.023,.012,.018]} color="#c4a482"/>
+ <Coat position={[0,0,0]} size={[.0115,.0123,.014]} color="#514641"/>
+ <Coat position={[side*.005,0,.005]} size={[.0084,.009,.010]} color="#9cb1b7"/>
+ <Coat position={[side*.009,0,.009]} size={[.005,.006,.006]} color="#292c30"/>
+ <Coat position={[side*.010,.004,.012]} size={[.0023,.0023,.0019]} color="#e8e3d9"/>
+ </group>
+ <group position={[side*.052,.012,-.030]} rotation={[.16,0,side*.18]}>
+ <Coat position={[side*.007,-.043,.004]} size={[.016,.066,.049]} pattern color="#ac9988" seed={side===1?22:31}/>
+ <Coat position={[side*.012,-.079,.010]} size={[.012,.044,.035]} pattern color="#c0ad99" seed={side===1?25:36}/>
+ </group>
  </group>)}
  </group>
  </group>
  {[-1,1].flatMap((side,i)=>[.142,-.165].map((z,j)=><group key={side+':'+z} ref={e=>{legs.current[i*2+j]=e}} position={[side*.052,.145,z]}>
- <Coat position={[0,-.045,0]} size={[.034,.061,.035]} color={tan}/>
- <Coat position={[0,-.104,.010]} size={[.031,.035,.039]} color={tan}/>
+ <Coat position={[0,-.045,0]} size={[.033,.059,.035]} pattern color="#b49a82" seed={12+i*5+j}/>
+ <Coat position={[0,-.101,.012]} size={[.031,.032,.040]} color={tan}/>{[-.018,0,.018].map(x=><Coat key={x} position={[x,-.119,.043]} size={[.004,.005,.008]} color="#51423d"/>)}
  </group>))}
- <group ref={tail} position={[0,.175,-.24]}><mesh geometry={tailGeo} castShadow><meshStandardMaterial color="#af977c" roughness={.85}/></mesh></group>
+ <group ref={tail} position={[0,.175,-.24]}><mesh geometry={tailGeo} castShadow><meshStandardMaterial color="#ad9986" roughness={.85}/></mesh></group>
  </group>
 }

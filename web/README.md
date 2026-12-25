@@ -58,3 +58,4 @@ Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle va
 - Dispositivos do setup: iPad Pro 11" (2018), MacBook Air M5 13" e MacBook Pro 13" Mid 2012, com medidas de referência Apple. Dock vertical duplo grafite; telas ilustrativas do X e Cursor, e foto sem janelas no BenQ. As telas não exibem dados de contas reais.
 
 - A cadeira na vista Sentado se move por WASD/setas e bloqueia deslocamentos e giros que invadiriam mobiliário ou paredes. F alterna a tela cheia. A Key Light possui intensidade, temperatura e interruptor; a janela usa a foto original aproximada e três tratamentos de luz. O sofá-cama Anitta fechado tem 188 × 92 × 90 cm, conforme ficha Mobly.
+- Poco: modelo paramétrico baseado nas referências visuais do proprietário, com pelagem arlequim isabela em tons creme/taupe, olhos azul-acinzentados, focinho marrom rosado, orelhas caídas e coleira. As fotografias pessoais não são incorporadas ao site.
