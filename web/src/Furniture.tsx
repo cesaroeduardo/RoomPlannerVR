@@ -110,6 +110,16 @@ function ComputerTower({p,variant=0}:{p:Vec,variant?:number}){
  {[-.06,.06].map(x=><Box key={x} p={[x,.008,-.005]} s={[.028,.015,.30]} c="#111111" r={.003}/>)}
  </group>
 }
+function HuaweiRouter(){
+ return <group name="Roteador Huawei Wi-Fi 6 preto (AX3-style)" position={[0,.72,-.045]}>
+ <Box p={[0,.018,0]} s={[.225,.035,.148]} c="#1b1c1e" r={.006} surface="plastic"/>
+ <Box p={[0,.036,0]} s={[.220,.003,.143]} c="#232427" r={.001} surface="plastic"/>
+ {[-.09,-.030,.030,.09].map((x,i)=><group key={x} position={[x,.025,-.072]} rotation={[.10,0,(i-1.5)*.075]}><Cylinder p={[0,0,0]} top={.008} bottom={.008} h={.016} c="#242527" rot={[0,0,Math.PI/2]}/><Box p={[0,.076,0]} s={[.017,.151,.009]} c="#252628" r={.004} surface="plastic"/></group>)}
+ <Box p={[0,.016,.075]} s={[.009,.002,.0015]} c="#5acb86" em={1.1} r={.0007}/>
+ {[-.068,-.023,.023,.068].map(x=><Box key={x} p={[x,.018,-.075]} s={[.017,.012,.002]} c="#111111" r={.001}/>)}
+ <Box p={[0,.038,-.012]} s={[.038,.001,.007]} c="#4b4c50" r={.0005}/>
+ </group>
+}
 function Monitor({p,w,h,angle=0,model}:{p:Vec,w:number,h:number,angle?:number,model:'alienware'|'benq'}){
  const benq=model==='benq',bezel=benq?.032:.010,depth=benq?.060:.025
  const source=useTexture(import.meta.env.BASE_URL+'textures/moraine-lake.jpg')
@@ -335,6 +345,7 @@ export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLig
  <Box p={[0,.045,0]} s={[.60,.028,.52]} c="#343434" r={.004} surface="metal"/>
  <Box p={[0,.707,0]} s={[.60,.026,.52]} c="#383634" r={.006} surface="wood"/>
  {[-.145,.145].map((x,i)=><ComputerTower key={x} p={[x,.059,-.025]} variant={i}/>)}
+ <HuaweiRouter/>
  </group>
  case 'ac':return <group><Box p={[0,2.365,0]} s={[1,.29,.21]} c="#202122" r={.033}/><Box p={[0,2.264,.082]} s={[.92,.04,.044]} c="#08090a" r={.008}/><Box p={[.38,2.405,.107]} s={[.04,.015,.002]} c="#74a5a4" em={.5}/></group>
  }
