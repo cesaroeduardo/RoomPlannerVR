@@ -103,3 +103,14 @@ select option{background:#242424;color:#f2f2f2}
  @keyframes sheet-fade{from{opacity:0}to{opacity:1}}
  @keyframes menu-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 }
+
+/* Mobile camera list is part of the control sheet; it flows with the sheet content. */
+.gyro-toggle{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:7px;z-index:4;background:#1e1e1eed;color:#eee;border:1px solid #ffffff24;border-radius:9px;padding:11px 14px;font-size:12px;white-space:nowrap;backdrop-filter:blur(10px)}
+.gyro-toggle[aria-pressed=true]{color:#111;background:#eee}.gyro-toggle:active{transform:translateX(-50%) scale(.98)}
+@media(max-width:850px),(any-pointer:coarse) and (max-width:1366px){
+ .sidebar .mobile-views{display:flex;flex-direction:column;align-items:stretch;padding:0;z-index:1;gap:5px}
+ .sidebar .mobile-view-trigger{width:100%}
+ .sidebar .mobile-view-popover{position:static;width:100%;box-shadow:none;z-index:auto}
+}
+
+.walk-button.compact-walk{left:12px;top:auto;bottom:16px;transform:none;background:#1e1e1eed;color:#eee;border:1px solid #ffffff24;padding:11px 13px;font-size:12px}.walk-button.compact-walk:active{transform:scale(.98)}
