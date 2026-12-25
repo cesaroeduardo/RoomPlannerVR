@@ -7,10 +7,18 @@ import {makeTwitter,makeTabletCursor,appleLogo} from './DeviceScreens'
 import {materialMaps,type MaterialKind} from './materials'
 const dark='#30302f', metal='#191a1c', wood='#b9895b', fabric='#b8aa95', leaf='#536640'
 export function Box({p,s,c,r=0,rot=[0,0,0],em=0,map,surface,children}:{p:Vec,s:Vec,c:string,r?:number,rot?:Vec,em?:number,map?:THREE.Texture,surface?:MaterialKind,children?:ReactNode}){
+ if(surface==='concrete')return <ConcreteWall p={p} s={s} c={c}/>
  const inferred:MaterialKind|undefined=surface??(c===wood?'wood':c===fabric||['#c2b6a4','#c3b8a7','#b6a891','#212223','#282929','#222222'].includes(c)?'fabric':c===metal?'metal':undefined)
  const maps=inferred&&inferred!=='wood'?materialMaps(inferred):undefined
  const mat=inferred==='wood'?<PhotoWood color={c}/>:<meshStandardMaterial color={c} roughness={maps?.roughness??.80} metalness={inferred==='metal'?.25:0} map={map??maps?.color} bumpMap={maps?.bump} bumpScale={maps?.bumpScale??0} emissive={c} emissiveIntensity={em}/>
  return r?<RoundedBox position={p} args={s} radius={Math.min(r,...s.map(v=>v*.48))} smoothness={3} rotation={rot} castShadow receiveShadow>{mat}{children}</RoundedBox>:<mesh position={p} rotation={rot} castShadow receiveShadow><boxGeometry args={s}/>{mat}{children}</mesh>
+}
+function ConcreteWall({p,s,c}:{p:Vec,s:Vec,c:string}){
+ const maps=materialMaps('concrete')
+ // World-scaled UVs prevent stretched streaks on the narrow column and continuous wall pieces.
+ const geometry=useMemo(()=>{const g=new THREE.BoxGeometry(...s),positions=g.attributes.position,normals=g.attributes.normal,uv=g.attributes.uv,meters=5.5;for(let i=0;i<positions.count;i++){const x=positions.getX(i)+p[0],y=positions.getY(i)+p[1],z=positions.getZ(i)+p[2];if(Math.abs(normals.getX(i))>.5)uv.setXY(i,z/meters+.02,y/meters+.25);else if(Math.abs(normals.getY(i))>.5)uv.setXY(i,x/meters+.05,z/meters+.02);else uv.setXY(i,x/meters+.05,y/meters+.25)}return g},[...p,...s])
+ useEffect(()=>()=>geometry.dispose(),[geometry])
+ return <mesh position={p} geometry={geometry} castShadow receiveShadow><meshStandardMaterial color={c} map={maps.color} bumpMap={maps.bump} bumpScale={maps.bumpScale} roughness={maps.roughness}/></mesh>
 }
 function PhotoWood({color}:{color:string}){
  const [diffuse,normal]=useTexture([import.meta.env.BASE_URL+'textures/oak-veneer.jpg',import.meta.env.BASE_URL+'textures/oak-veneer-normal.jpg'])

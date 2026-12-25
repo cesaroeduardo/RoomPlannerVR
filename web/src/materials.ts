@@ -34,7 +34,7 @@ export function materialMaps(kind:MaterialKind):Maps{
    const warpX=u+(noise(u*3.3,v*4.1)-.5)*.20,warpY=v+(noise(u*4.7+13,v*3.7)-.5)*.17
    const clouds=noise(warpX*4.2,warpY*5.0),streak=noise((warpX+warpY*.60)*15,(warpY-warpX*.33)*4.7)
    const fine=noise(warpX*26,warpY*30),ridge=1-Math.abs(2*streak-1),sweep=Math.pow(ridge,7)
-   value=.91+(clouds-.5)*.22+(streak-.5)*.095+(fine-.5)*.035-sweep*.041+(grain-.5)*.023
+   value=.91+(clouds-.5)*.17+(streak-.5)*.065+(fine-.5)*.035-sweep*.025+(grain-.5)*.023
    h=.50+(clouds-.5)*.13+(streak-.5)*.10+(fine-.5)*.065-sweep*.035+(grain-.5)*.05
   }else if(kind==='paint'){
    value=.98+(soft-.5)*.014+(grain-.5)*.012;h=.49+(soft-.5)*.035+(grain-.5)*.035
