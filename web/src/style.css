@@ -114,3 +114,14 @@ select option{background:#242424;color:#f2f2f2}
 }
 
 .walk-button.compact-walk{left:12px;top:auto;bottom:16px;transform:none;background:#1e1e1eed;color:#eee;border:1px solid #ffffff24;padding:11px 13px;font-size:12px}.walk-button.compact-walk:active{transform:scale(.98)}
+
+/* Neutral progress UI covers the canvas, not the controls or page. */
+.scene-loading{position:absolute;inset:0;z-index:12;display:grid;place-items:center;background:#1b1b1b;pointer-events:auto;touch-action:none}
+.scene-loading-inner{width:min(280px,72%);display:flex;flex-direction:column;gap:12px}
+.scene-loading-label{display:flex;justify-content:space-between;align-items:center;gap:12px;color:#e8e8e8;font-size:13px;font-weight:500}
+.scene-loading-percent{color:#aaa;font-variant-numeric:tabular-nums;font-size:12px}
+.scene-loading-track{height:5px;border-radius:999px;background:#373737;overflow:hidden}
+.scene-loading-fill{height:100%;border-radius:999px;background:#f1f1f1;transition:width .22s ease-out}
+.scene-loading-fill.indeterminate{width:40%;animation:scene-load-indeterminate 1.25s ease-in-out infinite}
+@keyframes scene-load-indeterminate{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@media(prefers-reduced-motion:reduce){.scene-loading-fill.indeterminate{animation:none}}

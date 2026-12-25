@@ -79,3 +79,4 @@ Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle va
 - No modo Depois, a textura artesanal de cimento queimado é limitada à parede oeste. As demais usam pintura fosca lisa.
 - Em telas móveis, a seleção de câmera fica no painel inferior; a primeira pessoa possui ativação explícita dos sensores de orientação quando o navegador permite. O mouse e o toque continuam disponíveis com o sensor desligado.
 - A iluminação usa mapa de ambiente pré-filtrado (PMREM), luzes retangulares de janela e painel LED, além de sombras direcionais. A intensidade da janela acompanha a persiana; não há ray tracing nem captura de reflexos a cada quadro.
+- A barra de carregamento acompanha os recursos solicitados por Three.js e mantém a tela de progresso até o primeiro quadro WebGL ter sido apresentado.
