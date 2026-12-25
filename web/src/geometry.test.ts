@@ -24,7 +24,7 @@ test('stagger and reversal preserve current angle and settle closed',()=>{
 })
 import {restoreLegacyLayout,LAYOUT_VERSION} from './geometry.ts'
 test('uploaded arrangement is the new default with a rack in the west wall gap',()=>{
- assert.equal(LAYOUT_VERSION,4);assert.equal(DEFAULT_LAYOUT.desk.z,1.8);assert.equal(DEFAULT_LAYOUT.chair.z,1.75);assert.equal(DEFAULT_LAYOUT.sofa.z,1.8)
+ assert.equal(LAYOUT_VERSION,5);assert.equal(DEFAULT_LAYOUT.desk.z,1.8);assert.equal(DEFAULT_LAYOUT.chair.z,1.75);assert.equal(DEFAULT_LAYOUT.sofa.z,1.8)
  assert.equal(DEFAULT_LAYOUT.table.z,3);assert.equal(DEFAULT_LAYOUT.ac.z,1.9000000000000001);assert.ok(inside('pcRack',DEFAULT_LAYOUT.pcRack))
 })
 test('version 1 imports preserve positions and supply missing new rack',()=>{
@@ -47,3 +47,18 @@ test('rack is no taller than the lowest desk setting and floating shelves are re
  const legacy={...DEFAULT_LAYOUT,shelves:{x:.115,z:1.8,rotation:90}}
  const migrated=restoreLegacyLayout({version:3,layout:legacy});assert.deepEqual(migrated,DEFAULT_LAYOUT);assert.ok(!('shelves' in migrated))
 })
+
+test('chair cannot enter other furniture or rotate into the walls',async()=>{
+ const {moveChair,turnChair,chairCanTransition}=await import('./geometry.ts')
+ const layout={...DEFAULT_LAYOUT,chair:{x:1.4,z:3.7,rotation:0}}
+ const start=layout.chair
+ const blocked=moveChair(layout,start,0,.9)
+ assert.equal(blocked.z,start.z)
+ const away=moveChair(DEFAULT_LAYOUT,DEFAULT_LAYOUT.chair,.12,0)
+ assert.ok(away.x>DEFAULT_LAYOUT.chair.x)
+ const nearWall={x:.34,z:3,rotation:0}
+ assert.equal(chairCanTransition(layout,nearWall,{...nearWall,rotation:45}),false)
+ assert.notEqual(turnChair(layout,nearWall,45).rotation,45)
+})
+
+ test('old sofa placement is fitted to Anitta dimensions, other furniture unchanged',()=>{const old={...DEFAULT_LAYOUT,sofa:{...DEFAULT_LAYOUT.sofa,x:2.35}};const upgraded=parseLayout({version:4,layout:old}); assert.ok(inside('sofa',upgraded.sofa));assert.equal(upgraded.sofa.x,2.34);assert.deepEqual(upgraded.desk,old.desk)})

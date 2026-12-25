@@ -49,10 +49,12 @@ Madeira usa fotografia e mapa normal de carvalho; tecido, pintura e metal usam m
 Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle van Heerden (difusa e normal); [Potted Plant 02](https://polyhaven.com/a/potted_plant_02), Rico Cilliers (folha recortada da textura original).
 
 ### Comparação e câmeras
-- **Antes** usa as posições dos atores de `Content/VRTemplate/Maps/NewRoom.umap`, com geometria dos FBX originais da estante, painel de TV e suporte de monitor; os móveis sem malha web são aproximados. **Depois** conserva o layout editável salvo separadamente.
+- **Antes** usa como base os atores de `Content/VRTemplate/Maps/NewRoom2.umap`, com o conjunto da mesa na parede leste conforme correção do proprietário, com geometria dos FBX originais da estante, painel de TV e suporte de monitor; os móveis sem malha web são aproximados. **Depois** conserva o layout editável salvo separadamente.
 - **Webcam** simula a câmera 3D no centro superior do Alienware, acompanhando a altura da mesa. Não acessa a webcam real.
 - **Sentado** permite orbitar a partir da altura dos olhos da cadeira.
 - Na primeira pessoa, WASD/setas e arrastar para olhar funcionam sem Pointer Lock; use o clique no canvas para ativar o mouse/trackpad.
 - A porta gira para dentro junto à parede oeste. Quando aberta, o dachshund arlequim isabela visita a sala, passeia e pula no sofá; um pedido de fechamento mantém a porta aberta até ele cruzar a saída.
 - Tela cheia afeta apenas a vista 3D, com alternativa CSS para navegadores sem Fullscreen API. A primeira pessoa solicita Pointer Lock depois do clique; Escape libera o cursor. Sem a API, a câmera pode girar pelo mouse e nas bordas do canvas, mas o cursor do sistema não pode ser preso. A vista Sentado gira a cadeira junto da câmera sem alterar a pose salva.
 - Dispositivos do setup: iPad Pro 11" (2018), MacBook Air M5 13" e MacBook Pro 13" Mid 2012, com medidas de referência Apple. Dock vertical duplo grafite; telas ilustrativas do X e Cursor, e foto sem janelas no BenQ. As telas não exibem dados de contas reais.
+
+- A cadeira na vista Sentado se move por WASD/setas e bloqueia deslocamentos e giros que invadiriam mobiliário ou paredes. F alterna a tela cheia. A Key Light possui intensidade, temperatura e interruptor; a janela usa a foto original aproximada e três tratamentos de luz. O sofá-cama Anitta fechado tem 188 × 92 × 90 cm, conforme ficha Mobly.

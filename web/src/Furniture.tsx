@@ -125,16 +125,22 @@ function RoundedPanel({position,width,height,depth,radius,color,emissive=0}:{pos
  useEffect(()=>()=>geometry.dispose(),[geometry])
  return <mesh position={position} geometry={geometry} castShadow receiveShadow><meshStandardMaterial color={color} emissive={color} emissiveIntensity={emissive} roughness={.44}/></mesh>
 }
-function KeyLight({height,p}:{height:number,p:Vec}){
- return <group position={[p[0],height,p[2]]}>
- <Box p={[0,-.025,0]} s={[.082,.068,.072]} c="#161616" r={.008} surface="metal"/>
- <Rod a={[0,.018,0]} b={[0,.846,0]} r={.015} c="#282828"/>
- <Sphere p={[0,.85,0]} s={[.020,.020,.020]} c="#222222"/>
- <group position={[0,.90,.006]} rotation={[.16,0,0]}>
+function KeyLight({height,p,on,brightness,temperature}:{height:number,p:Vec,on:boolean,brightness:number,temperature:number}){
+ const target=useRef<THREE.Object3D>(null),spot=useRef<THREE.SpotLight>(null)
+ useLayoutEffect(()=>{if(target.current&&spot.current)spot.current.target=target.current as unknown as typeof spot.current.target},[])
+ const mix=THREE.MathUtils.clamp((temperature-2900)/4100,0,1),color=new THREE.Color('#ffd2a0').lerp(new THREE.Color('#e6f1ff'),mix),power=on?brightness/100:0
+ return <group name="Elgato Key Light" position={[p[0],height,p[2]]}>
+ <Box p={[0,-.025,-.025]} s={[.082,.068,.072]} c="#161616" r={.008} surface="metal"/>
+ <Rod a={[0,.018,-.045]} b={[0,.846,-.045]} r={.014} c="#282828"/>
+ <Sphere p={[0,.85,-.045]} s={[.020,.020,.020]} c="#222222"/>
+ <group position={[0,.90,.013]} rotation={[.16,0,0]}>
  <RoundedPanel position={[0,0,0]} width={.35} height={.25} depth={.030} radius={.042} color="#222326"/>
- <RoundedPanel position={[0,0,.016]} width={.328} height={.228} depth={.003} radius={.034} color="#f2f1ec" emissive={.28}/>
- <Box p={[0,-.117,-.017]} s={[.06,.025,.018]} c="#222222" r={.004}/>
- </group></group>
+ <RoundedPanel position={[0,0,.016]} width={.328} height={.228} depth={.003} radius={.034} color={power?('#'+color.getHexString()):'#d2d0ca'} emissive={power*2.2}/>
+ <Box p={[0,-.055,-.032]} s={[.056,.052,.038]} c="#222222" r={.006}/>
+ </group>
+ <object3D ref={target} position={[0,.46,1.02]}/>
+ <spotLight ref={spot} position={[0,.90,.045]} color={color} intensity={power*17} angle={.68} penumbra={.85} distance={4} decay={2}/>
+ </group>
 }
 function Microphone({height}:{height:number}){
  // C-clamp grips the right-hand vertical edge and underside, not a freestanding base.
@@ -171,7 +177,7 @@ function DeskControl({height,onHeight}:{height:number,onHeight?:(x:number)=>void
  },[height])
  useEffect(()=>()=>display.dispose(),[display])
  const adjust=(delta:number)=>onHeight?.(Math.min(1.20,Math.max(.72,Math.round((height+delta)*100)/100)))
- return <group position={[.815,height+.0015,.285]} rotation={[-Math.PI/2,0,0]}>
+ return <group position={[.785,height+.0015,.255]} rotation={[-Math.PI/2,0,0]}>
  <RoundedPanel position={[0,0,0]} width={.125} height={.078} depth={.003} radius={.012} color="#292a2e"/>
  <RoundedPanel position={[0,0,.002]} width={.113} height={.066} depth={.002} radius={.009} color="#101116"/>
  <mesh position={[0,0,.0035]}><planeGeometry args={[.108,.061]}/><meshStandardMaterial map={display} emissiveMap={display} emissive="#ffffff" emissiveIntensity={.25} roughness={.26}/></mesh>
@@ -217,16 +223,73 @@ function LandscapeFrame(){
  const photo=useTexture(import.meta.env.BASE_URL+'textures/moraine-lake.jpg');photo.colorSpace=THREE.SRGBColorSpace;photo.anisotropy=4
  return <group><Box p={[0,1.54,0]} s={[1.6,1,.038]} c="#202020" surface="wood"/><Box p={[0,1.54,.023]} s={[1.54,.94,.018]} c="#ded7cb"/><mesh position={[0,1.54,.034]}><planeGeometry args={[1.46,.86]}/><meshStandardMaterial map={photo} roughness={.83}/></mesh></group>
 }
-export function Furniture({id,height,doors,light,onHeight}:{id:ItemId,height:number,doors:boolean,light:number,onHeight?:(x:number)=>void}){
+function ProKeyboard({p}:{p:Vec}){
+ const keycaps=useRef<THREE.InstancedMesh>(null)
+ const keys=useMemo(()=>{
+  const result:{x:number,z:number,w:number,label:string}[]=[],unit=.0183
+  const rows=[['Esc','F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12'],['~','1','2','3','4','5','6','7','8','9','0','-','=','⌫'],['Tab','Q','W','E','R','T','Y','U','I','O','P','[',']','\\'],['Caps','A','S','D','F','G','H','J','K','L',';',"'","Enter"],['Shift','Z','X','C','V','B','N','M',',','.','/','Shift'],['Ctrl','Win','Alt','', 'Alt','Fn','Menu','Ctrl']]
+  rows.forEach((row,j)=>{let x=-.170;row.forEach((label,i)=>{let n=label===''?6.25:label==='⌫'?2:label==='Tab'||label==='\\'?1.5:label==='Caps'?1.75:label==='Enter'?2.25:label==='Shift'?(i===0?2.25:2.75):j===5?1.25:1;if(j===0&&(i===1||i===5||i===9))x+=.009;const w=n*unit;result.push({x:x+w/2,z:-.052+j*.021,w:w-.0025,label});x+=w})})
+  ;[['Prt','Scr','Pause'],['Ins','Home','PgUp'],['Del','End','PgDn'],[],['','↑',''],['←','↓','→']].forEach((r,j)=>r.forEach((label,i)=>{if(label)result.push({x:.119+i*.019,z:-.052+j*.021,w:.0165,label})}))
+  return result
+ },[])
+ useLayoutEffect(()=>{if(!keycaps.current)return;const o=new THREE.Object3D();keys.forEach((k,i)=>{o.position.set(k.x,.025,k.z);o.scale.set(k.w,.012,.0165);o.updateMatrix();keycaps.current!.setMatrixAt(i,o.matrix)});keycaps.current.instanceMatrix.needsUpdate=true},[keys])
+ const labels=useMemo(()=>{const cv=document.createElement('canvas');cv.width=1444;cv.height=612;const ctx=cv.getContext('2d')!;ctx.fillStyle='#c9d2e1';ctx.textAlign='center';ctx.textBaseline='middle';for(const k of keys){ctx.font=(k.label.length>2?'23':'29')+'px sans-serif';ctx.fillText(k.label,(k.x/.361+.5)*cv.width,(k.z/.153+.5)*cv.height)}const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;return t},[keys])
+ useEffect(()=>()=>labels.dispose(),[labels])
+ return <group name="Logitech G PRO TKL" position={p}>
+ <Box p={[0,.011,0]} s={[.361,.022,.153]} c="#18191b" r={.006} surface="plastic"/>
+ <instancedMesh ref={keycaps} args={[undefined,undefined,keys.length]} castShadow receiveShadow><boxGeometry args={[1,1,1]}/><meshStandardMaterial color="#303135" roughness={.77}/></instancedMesh>
+ <mesh position={[0,.032,0]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[.361,.153]}/><meshStandardMaterial map={labels} transparent depthWrite={false} roughness={.7}/></mesh>
+ <Box p={[.151,.023,-.067]} s={[.019,.003,.004]} c="#80b2cf" em={.4} r={.001}/>
+ </group>
+}
+function ProMouse({p}:{p:Vec}){
+ return <group name="Logitech G PRO Wireless" position={p}>
+ <Sphere p={[0,.018,.003]} s={[.03175,.020,.0625]} c="#1e2023"/>
+ <Sphere p={[0,.020,.016]} s={[.031,.020,.047]} c="#24262a"/>
+ <Box p={[-.015,.024,-.032]} s={[.028,.014,.052]} c="#232529" r={.009} surface="plastic"/>
+ <Box p={[.015,.024,-.032]} s={[.028,.014,.052]} c="#232529" r={.009} surface="plastic"/>
+ <Cylinder p={[0,.035,-.020]} top={.009} bottom={.009} h={.009} c="#131313" rot={[0,0,Math.PI/2]}/>
+ <Box p={[-.031,.018,.003]} s={[.004,.008,.014]} c="#303236" r={.002}/>
+ <Box p={[-.031,.018,.020]} s={[.004,.008,.013]} c="#303236" r={.002}/>
+ <group position={[0,.039,.032]} rotation={[-Math.PI/2,0,0]}><RoundedPanel position={[0,0,0]} width={.012} height={.002} depth={.001} radius={.001} color="#d6e2f5" emissive={.6}/></group>
+ </group>
+}
+function TuftedSurface({width,depth,position,rotation=[0,0,0]}:{width:number,depth:number,position:Vec,rotation?:Vec}){
+ const maps=materialMaps('fabric'),geom=useMemo(()=>{
+  const g=new THREE.PlaneGeometry(width,depth,96,42),p=g.attributes.position
+  // A continuous padded surface, with asymmetric depressions and seam tension from button tufting.
+  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),u=x/width+.5,v=y/depth+.5;let dent=0
+   for(const a of [.24,.50,.76])for(const b of [.27,.72]){const d=((u-a)/.060)**2+((v-b)/.105)**2;dent=Math.max(dent,Math.exp(-d)*.022)}
+   const seams=Math.exp(-(((v-.50)/.028)**2))*.007+Math.max(...[.24,.50,.76].map(a=>Math.exp(-(((u-a)/.021)**2))*.006))
+   const edge=Math.min(1,Math.min(u,1-u)*12,Math.min(v,1-v)*12)
+   p.setZ(i,edge*(.012+.011*Math.sin(Math.PI*u)*Math.sin(Math.PI*v)-dent-seams))
+  }g.computeVertexNormals();return g
+ },[width,depth])
+ useEffect(()=>()=>geom.dispose(),[geom])
+ return <mesh position={position} rotation={rotation} geometry={geom} castShadow receiveShadow><meshStandardMaterial color="#767275" roughness={.98} map={maps.color} bumpMap={maps.bump} bumpScale={.0008}/></mesh>
+}
+function AnittaSofa(){
+ return <group name="Sofá-cama Anitta suede cinza">
+ {/* Closed size 1.88 × .92 × .90 m; low armless click-clack sofa, fixed seat, tapered wood feet. */}
+ {[-.80,.80].flatMap(x=>[-.32,.31].map(z=><Cylinder key={x+','+z} p={[x,.087,z]} top={.031} bottom={.018} h={.174} c="#76533b"/>))}
+ <Box p={[0,.226,-.005]} s={[1.86,.15,.87]} c="#625e61" r={.045} surface="fabric"/>
+ <Box p={[0,.357,.10]} s={[1.88,.155,.72]} c="#777376" r={.069} surface="fabric"/>
+ <TuftedSurface width={1.76} depth={.60} position={[0,.426,.10]} rotation={[-Math.PI/2,0,0]}/>
+ <group position={[0,.405,-.258]} rotation={[-.22,0,0]}>
+ <Box p={[0,.24,0]} s={[1.88,.54,.18]} c="#777376" r={.075} surface="fabric"/>
+ <TuftedSurface width={1.76} depth={.43} position={[0,.24,.086]}/>
+ </group>
+ </group>
+}
+export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLightBrightness=45,keyLightTemperature=4500}:{id:ItemId,height:number,doors:boolean,light:number,onHeight?:(x:number)=>void,keyLightOn?:boolean,keyLightBrightness?:number,keyLightTemperature?:number}){
  switch(id){
  case 'desk':return <group>
  <Box p={[0,height-.024,0]} s={[1.9,.048,.75]} c={wood} r={.02} surface="wood"/>
  {[-.73,.73].map(x=><group key={x}><Box p={[x,(height-.08)/2,0]} s={[.075,height-.08,.085]} c={metal} r={.01}/><Box p={[x,.033,0]} s={[.11,.066,.59]} c={metal} r={.015}/></group>)}
  <Box p={[0,height-.08,-.16]} s={[1.56,.08,.07]} c={dark}/>
  <Box p={[0,height+.006,.16]} s={[.9,.012,.34]} c="#26282a" r={.02} surface="fabric"/>
- <Box p={[-.10,height+.019,.17]} s={[.43,.018,.15]} c="#353738" r={.009}/>
- {Array.from({length:44},(_,i)=><Box key={i} p={[-.30+(i%11)*.039,height+.03,.115+Math.floor(i/11)*.033]} s={[.031,.006,.026]} c="#252729" r={.002}/>)}
- <Sphere p={[.31,height+.019,.18]} s={[.032,.018,.055]} c="#242628"/>
+ <ProKeyboard p={[-.10,height+.012,.17]}/>
+ <ProMouse p={[.31,height+.012,.18]}/>
  {/* Low monitor riser, with separate feet and model-specific stands. */}
  <Box p={[.075,height+.066,-.23]} s={[1.12,.035,.25]} c="#353331" r={.009} surface="wood"/>
  {[-.44,.58].map(x=><Box key={x} p={[x,height+.027,-.23]} s={[.075,.054,.22]} c="#262626" r={.005} surface="metal"/>)}
@@ -240,7 +303,7 @@ export function Furniture({id,height,doors,light,onHeight}:{id:ItemId,height:num
  </group>
  <Monitor p={[.32,height+.475,-.22]} w={.350} h={.579} angle={-.15} model="benq"/>
  <MacBookDock height={height}/>
- <Tablet height={height}/><DeskControl height={height} onHeight={onHeight}/><KeyLight height={height} p={[-.20,0,-.33]}/><Microphone height={height}/>
+ <Tablet height={height}/><DeskControl height={height} onHeight={onHeight}/><KeyLight height={height} p={[-.20,0,-.295]} on={keyLightOn} brightness={keyLightBrightness} temperature={keyLightTemperature}/><Microphone height={height}/>
  </group>
  case 'chair':return <group><Cylinder p={[0,.24,0]} top={.025} bottom={.035} h={.40} c={metal}/>
  {Array.from({length:5},(_,i)=><group key={i} rotation={[0,i*Math.PI*2/5,0]}><Box p={[0,.075,.17]} s={[.045,.045,.32]} c={metal} r={.01}/><Cylinder p={[0,.04,.30]} top={.035} bottom={.035} h={.038} rot={[0,0,Math.PI/2]} c="#111111"/></group>)}
@@ -254,11 +317,7 @@ export function Furniture({id,height,doors,light,onHeight}:{id:ItemId,height:num
  case 'cabinet':return <group><Box p={[0,1.25,0]} s={[1.6,2.5,.6]} c="#343332"/>
  <Box p={[0,.08,.29]} s={[1.56,.12,.01]} c="#282725"/>
  {Array.from({length:4},(_,i)=>{const left=i%2===0, hinge=-.8+i*.4+(left?.008:.392), sign=left?1:-1;return <HingedDoor key={i} name={'cabinet-door-hinge-'+(i+1)} position={[hinge,1.27,.31]} angle={doors?(left?-Math.PI/2:Math.PI/2):0} seconds={doors?.48:.40} delay={.045*(doors?i:3-i)}><Box p={[sign*.192,0,0]} s={[.384,2.43,.024]} c="#393836" r={.004}/><Box p={[sign*.34,-.05,.025]} s={[.016,.28,.027]} c="#141414" r={.006}/></HingedDoor>})}</group>
- case 'sofa':return <group>
- <Box p={[0,.18,0]} s={[1.60,.36,.90]} c={fabric} r={.09}/>
- {[-.35,.35].map(x=><group key={x}><Box p={[x,.40,.05]} s={[.68,.19,.68]} c="#c2b6a4" r={.07}/><Box p={[x,.645,-.30]} s={[.68,.43,.19]} c="#c3b8a7" r={.08} rot={[-.11,0,0]}/></group>)}
- {[-.745,.745].map(x=><Box key={x} p={[x,.41,0]} s={[.11,.53,.87]} c="#b6a891" r={.055}/>)}
- <Box p={[0,.60,-.39]} s={[1.48,.39,.12]} c={fabric} r={.055}/></group>
+ case 'sofa':return <AnittaSofa/>
  case 'table':return <group><Cylinder p={[0,.51,0]} top={.21} bottom={.21} h={.036} c={wood}/>{[0,1,2].map(i=><Rod key={i} a={[Math.cos(i*2.094)*.15,0,Math.sin(i*2.094)*.15]} b={[Math.cos(i*2.094)*.11,.50,Math.sin(i*2.094)*.11]} r={.013}/>)}<Plant p={[0,.53,0]} size={.13}/></group>
  case 'lamp':return <group><Cylinder p={[0,.03,0]} top={.14} bottom={.14} h={.06} c={metal}/><Rod a={[0,.045,0]} b={[0,1.25,0]} r={.015}/><Rod a={[0,1.25,0]} b={[0,1.58,.15]} r={.014}/><Rod a={[0,1.58,.15]} b={[0,1.52,.31]} r={.014}/><Cylinder p={[0,1.45,.31]} top={.065} bottom={.155} h={.14} c={metal}/><Sphere p={[0,1.38,.31]} s={[.071,.028,.071]} c="#ffdeb0" em={light*2}/><spotLight position={[0,1.37,.31]} angle={.8} penumbra={.8} intensity={light*4} color="#ffd39b" distance={2.0}/></group>
  case 'picture':return <LandscapeFrame/>

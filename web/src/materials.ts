@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-export type MaterialKind='wood'|'fabric'|'paint'|'rubber'|'metal'|'plastic'|'ceramic'
+export type MaterialKind='wood'|'fabric'|'paint'|'concrete'|'rubber'|'metal'|'plastic'|'ceramic'
 type Maps={color:THREE.CanvasTexture,bump:THREE.CanvasTexture,roughness:number,bumpScale:number}
 const cache=new Map<string,Maps>()
 const fract=(n:number)=>n-Math.floor(n)
@@ -29,6 +29,13 @@ export function materialMaps(kind:MaterialKind):Maps{
   }else if(kind==='rubber'){
    const q=Math.pow(Math.sin(u*Math.PI*2*56)*Math.sin(v*Math.PI*2*56),2)
    value=.88+q*.07+grain*.04;h=.42+q*.17
+  }else if(kind==='concrete'){
+   // Large irregular overlapping trowel clouds, warped directional swipes, fine pores.
+   const warpX=u+(noise(u*3.3,v*4.1)-.5)*.20,warpY=v+(noise(u*4.7+13,v*3.7)-.5)*.17
+   const clouds=noise(warpX*4.2,warpY*5.0),streak=noise((warpX+warpY*.60)*15,(warpY-warpX*.33)*4.7)
+   const fine=noise(warpX*26,warpY*30),ridge=1-Math.abs(2*streak-1),sweep=Math.pow(ridge,7)
+   value=.91+(clouds-.5)*.22+(streak-.5)*.095+(fine-.5)*.035-sweep*.041+(grain-.5)*.023
+   h=.50+(clouds-.5)*.13+(streak-.5)*.10+(fine-.5)*.065-sweep*.035+(grain-.5)*.05
   }else if(kind==='paint'){
    value=.98+(soft-.5)*.014+(grain-.5)*.012;h=.49+(soft-.5)*.035+(grain-.5)*.035
   }else if(kind==='ceramic'){value=.91+(soft-.5)*.1+(grain-.5)*.03;h=.5+(soft-.5)*.14}
@@ -37,8 +44,8 @@ export function materialMaps(kind:MaterialKind):Maps{
   for(let j=0;j<3;j++){col[i+j]=Math.max(0,Math.min(255,Math.round(value*255)));bump[i+j]=Math.round(h*255)}
   col[i+3]=bump[i+3]=255
  }
- const roughness={wood:.55,fabric:.98,paint:.92,rubber:.95,metal:.43,plastic:.66,ceramic:.72}[kind]
- const bumpScale={wood:.003,fabric:.0012,paint:.0003,rubber:.0017,metal:.0004,plastic:.0006,ceramic:.0011}[kind]
- const repeat={wood:1,fabric:3,paint:3,rubber:3,metal:2,plastic:2,ceramic:1}[kind]
+ const roughness={wood:.55,fabric:.98,paint:.92,concrete:.95,rubber:.95,metal:.43,plastic:.66,ceramic:.72}[kind]
+ const bumpScale={wood:.003,fabric:.0012,paint:.0003,concrete:.0014,rubber:.0017,metal:.0004,plastic:.0006,ceramic:.0011}[kind]
+ const repeat={wood:1,fabric:3,paint:3,concrete:1,rubber:3,metal:2,plastic:2,ceramic:1}[kind]
  const maps={color:makeTexture(col,n,true,repeat),bump:makeTexture(bump,n,false,repeat),roughness,bumpScale};cache.set(kind,maps);return maps
 }

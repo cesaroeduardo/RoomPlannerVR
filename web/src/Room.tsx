@@ -1,4 +1,4 @@
-import {useMemo,useRef,useState,type ReactNode} from 'react'
+import {useMemo,useRef,useState,type ReactNode,type RefObject} from 'react'
 import {useFrame,useThree,useLoader,type ThreeEvent} from '@react-three/fiber'
 import {Html,Line,OrbitControls,OrthographicCamera,PerspectiveCamera,useTexture} from '@react-three/drei'
 import * as THREE from 'three'
@@ -7,14 +7,14 @@ import {Box,Furniture} from './Furniture'
 import HingedDoor from './HingedDoor'
 import BeforeFurniture from './BeforeFurniture'
 import OfficeDog from './OfficeDog'
-import {ROOM,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
+import {ROOM,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,moveChair,turnChair,normalize,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
 export type View='orbit'|'top'|'north'|'south'|'first'|'webcam'|'seat'
 export type LookMode='idle'|'pending'|'locked'|'fallback'
 export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
 export type Cutaway='auto'|'all'|'none'
 export const xrStore=createXRStore({emulate:false,offerSession:false})
-export type SceneProps={view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blind:boolean,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
+export type SceneProps={keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blind:boolean,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
 const {width:W,length:L,notchX:N,notchZ:D,wall:T,ceiling:H,drop:B,door:DO,window:WI}=ROOM
 const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
@@ -27,10 +27,14 @@ function Floor(){
 }
 function Window({open,mode}:{open:boolean,mode:LightMode}){
  const x=WI.x+WI.width/2,y=WI.bottom+WI.height/2
- const view=useTexture(import.meta.env.BASE_URL+'textures/window-real-panorama.jpg');view.colorSpace=THREE.SRGBColorSpace;view.anisotropy=4
+ const source=useTexture(import.meta.env.BASE_URL+'textures/window-real-panorama.jpg')
+ const view=useMemo(()=>{const im=source.image as HTMLImageElement,cv=document.createElement('canvas');cv.width=1000;cv.height=904;const ctx=cv.getContext('2d')!,zoom=.78,sw=im.width*zoom,sh=im.height*zoom;ctx.drawImage(im,(im.width-sw)/2,(im.height-sh)*.66,sw,sh,0,0,cv.width,cv.height)
+  if(mode!=='day'){const img=ctx.getImageData(0,0,cv.width,cv.height),d=img.data;for(let i=0;i<d.length;i+=4){const x=(i/4%cv.width)/cv.width,y=Math.floor(i/4/cv.width)/cv.height,r=d[i],g=d[i+1],b=d[i+2],l=.213*r+.715*g+.072*b,sky=Math.max(0,1-y/.34),warm=Math.max(0,1-x)*.38+.55;if(mode==='sunset'){d[i]=r*.93+warm*22+sky*12;d[i+1]=g*.79+warm*6;d[i+2]=b*.77+sky*7}else{const f=.115+sky*.085;d[i]=l*f*.75+2;d[i+1]=l*f*.93+6;d[i+2]=l*f*1.25+13;const sign=y>.75&&r>g*1.2&&r>b*1.25;if(sign){d[i]+=r*.11;d[i+1]+=g*.04}}}ctx.putImageData(img,0,0)}
+  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t},[source,mode])
+ useEffect(()=>()=>view.dispose(),[view])
  return <group><Box p={[x,WI.bottom+.017,.012]} s={[WI.width+.04,.035,.16]} c="#b0aaa0" r={.003}/>
  <Box p={[x,y,-.12]} s={[WI.width,WI.height,.026]} c="#2a2a2b"/>
- <mesh position={[x,y,-.100]}><planeGeometry args={[WI.width-.07,WI.height-.07]}/><meshStandardMaterial map={view} roughness={.45} emissiveMap={view} emissive="#ffffff" emissiveIntensity={mode==='night'?.06:mode==='sunset'?.42:.75}/></mesh>
+ <mesh position={[x,y,-.100]}><planeGeometry args={[WI.width-.07,WI.height-.07]}/><meshBasicMaterial map={view} toneMapped={false}/></mesh>
  {[-1,0,1].map(i=><Box key={i} p={[x+i*(WI.width/2-.016),y,-.068]} s={[.032,WI.height,.07]} c="#242629"/>)}
  {[-1,1].map(i=><Box key={i} p={[x,y+i*(WI.height/2-.018),-.068]} s={[WI.width,.036,.07]} c="#242629"/>)}
  <Box p={[x,WI.bottom+WI.height+.026,.035]} s={[WI.width+.09,.055,.07]} c="#18191a"/>
@@ -56,23 +60,23 @@ function Architecture({p,visible,ceiling}:{p:SceneProps,visible:Record<Side,bool
  const c=palettes[p.palette], a=WI.x, b=a+WI.width, da=DO.x,db=da+DO.width
  return <group>
  <Floor/>
- <Wall side="Oeste" visible={visible}><Box p={[-T/2,H/2,L/2]} s={[T,H,L+2*T]} c={c.west} surface="paint"/></Wall>
+ <Wall side="Oeste" visible={visible}><Box p={[-T/2,H/2,L/2]} s={[T,H,L+2*T]} c={c.west} surface={p.palette==='project'?'concrete':'paint'}/></Wall>
  <Wall side="Norte" visible={visible}>
- <Box p={[(a-T)/2,H/2,-T/2]} s={[a+T,H,T]} c={c.wall} surface="paint"/>
- <Box p={[(b+N+T)/2,H/2,-T/2]} s={[N+T-b,H,T]} c={c.wall} surface="paint"/>
- <Box p={[(a+b)/2,WI.bottom/2,-T/2]} s={[WI.width,WI.bottom,T]} c={c.wall} surface="paint"/>
- <Box p={[(a+b)/2,(WI.bottom+WI.height+H)/2,-T/2]} s={[WI.width,H-WI.bottom-WI.height,T]} c={c.wall} surface="paint"/>
+ <Box p={[(a-T)/2,H/2,-T/2]} s={[a+T,H,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
+ <Box p={[(b+N+T)/2,H/2,-T/2]} s={[N+T-b,H,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
+ <Box p={[(a+b)/2,WI.bottom/2,-T/2]} s={[WI.width,WI.bottom,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
+ <Box p={[(a+b)/2,(WI.bottom+WI.height+H)/2,-T/2]} s={[WI.width,H-WI.bottom-WI.height,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
  <Window open={p.blind} mode={p.light}/>
- <Box p={[(N+W+T)/2,H/2,D-T/2]} s={[W+T-N,H,T]} c={c.wall} surface="paint"/>
+ <Box p={[(N+W+T)/2,H/2,D-T/2]} s={[W+T-N,H,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
  </Wall>
  <Wall side="Leste" visible={visible}>
- <Box p={[N+T/2,H/2,(D-T)/2]} s={[T,H,D+T]} c={c.wall} surface="paint"/>
- <Box p={[W+T/2,H/2,(D+L+T)/2]} s={[T,H,L+T-D]} c={c.wall} surface="paint"/>
+ <Box p={[N+T/2,H/2,(D-T)/2]} s={[T,H,D+T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
+ <Box p={[W+T/2,H/2,(D+L+T)/2]} s={[T,H,L+T-D]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
  </Wall>
  <Wall side="Sul" visible={visible}>
- <Box p={[(da-T)/2,H/2,L+T/2]} s={[da+T,H,T]} c={c.wall} surface="paint"/>
- <Box p={[(db+W+T)/2,H/2,L+T/2]} s={[W+T-db,H,T]} c={c.wall} surface="paint"/>
- <Box p={[(da+db)/2,(DO.height+H)/2,L+T/2]} s={[DO.width,H-DO.height,T]} c={c.wall} surface="paint"/>
+ <Box p={[(da-T)/2,H/2,L+T/2]} s={[da+T,H,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
+ <Box p={[(db+W+T)/2,H/2,L+T/2]} s={[W+T-db,H,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
+ <Box p={[(da+db)/2,(DO.height+H)/2,L+T/2]} s={[DO.width,H-DO.height,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
  <Door open={p.door}/>
  </Wall>
  {/* Ceiling perimeter bottom H; central lowered surface bottom B. */}
@@ -105,7 +109,7 @@ function Dimensions({top}:{top:boolean}){
 }
 function Electrical({top,labels,visible}:{top:boolean,labels:boolean,visible:Record<Side,boolean>}){
  return <group>{OUTLETS.map(o=>{const x=o.x+(o.side==='Oeste'?.018:o.side==='Leste'?-.018:0),z=o.z+(o.side==='Sul'?-.018:0),rotation=o.side==='Oeste'?Math.PI/2:o.side==='Leste'?-Math.PI/2:Math.PI
- return <group key={o.id}><group visible={visible[o.side]} position={[x,o.h,z]} rotation={[0,rotation,0]}><Box p={[0,0,0]} s={[.073,.125,.016]} c="#f0eee9" r={.004}/><Box p={[0,.024,.011]} s={[.035,.025,.005]} c="#4c544f" r={.003}/><Box p={[0,-.025,.011]} s={[.035,.025,.005]} c="#4c544f" r={.003}/></group>{labels&&<Label p={top?[x+(o.side==='Oeste'?.13:o.side==='Leste'?-.13:0),.25,z-(o.side==='Sul'?.15:0)]:[x,o.h+.13,z]} text={o.id+' · '+format(o.h,3)} kind="outlet"/>}</group>})}</group>
+ return <group key={o.id}><group visible={visible[o.side]} position={[x,o.h,z]} rotation={[0,rotation,0]}><Box p={[0,0,0]} s={[.073,.125,.016]} c="#f8f8f6" r={.004}/>{[.026,-.026].map((y,i)=><group key={y} position={[0,y,.011]}><Box p={[0,0,0]} s={[.043,.037,.005]} c="#ffffff" r={.005}/>{o.id==='T7'&&i===0?<Box p={[0,0,.004]} s={[.035,.029,.004]} c="#f8f8f8" r={.002}/>:<><Box p={[0,0,.002]} s={[.034,.025,.003]} c="#f5f5f3" r={.004}/>{[[-.009,.005],[.009,.005],[0,-.005]].map(([x,y],k)=><mesh key={k} position={[x,y,.004]} rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[.0018,.0018,.001,12]}/><meshStandardMaterial color="#c8c8c6" roughness={1}/></mesh>)}</>}</group>)}</group>{labels&&<Label p={top?[x+(o.side==='Oeste'?.13:o.side==='Leste'?-.13:0),.25,z-(o.side==='Sul'?.15:0)]:[x,o.h+.13,z]} text={o.id+' · '+format(o.h,3)} kind="outlet"/>}</group>})}</group>
 }
 function Selection({id,p,top}:{id:ItemId,p:Pose,top:boolean}){
  const it=ITEMS.find(x=>x.id===id)!
@@ -114,13 +118,14 @@ function Selection({id,p,top}:{id:ItemId,p:Pose,top:boolean}){
  {top&&<Label p={[p.x,.08,p.z]} text={it.name} kind="outlet"/>}
  <Label p={[p.x,top?.1:Math.min(it.height+.15,2.48),p.z+.22]} text={Object.entries(d).sort((a,b)=>a[1]-b[1]).slice(0,2).map(([s,v])=>s+' '+format(Math.max(0,v))).join(' · ')} kind="outlet"/></group>
 }
-function Movable({id,p,dragging,setDragging}:{id:ItemId,p:SceneProps,dragging:boolean,setDragging:(x:boolean)=>void}){
+function Movable({id,p,dragging,setDragging,seat}:{id:ItemId,p:SceneProps,dragging:boolean,setDragging:(x:boolean)=>void,seat:RefObject<Pose>}){
  const pos=p.layout[id], obj=useRef<THREE.Group>(null), start=useRef<{dx:number,dz:number}|null>(null)
- useFrame(({camera})=>{if(!obj.current)return;if(id==='chair'&&p.view==='seat'){const dx=pos.x-camera.position.x,dz=pos.z-camera.position.z;if(Math.hypot(dx,dz)>.03)obj.current.rotation.y=Math.atan2(dx,dz)}else obj.current.rotation.y=pos.rotation*Math.PI/180})
+ useFrame(()=>{if(!obj.current)return;const q=id==='chair'&&p.view==='seat'?seat.current:pos;obj.current.position.set(q.x,0,q.z);obj.current.rotation.y=q.rotation*Math.PI/180})
+
  function down(e:ThreeEvent<PointerEvent>){if(!p.edit||e.button!==0)return;e.stopPropagation();p.onSelect(id);const match=e.ray.intersectPlane(plane,new THREE.Vector3());if(!match)return;start.current={dx:pos.x-match.x,dz:pos.z-match.z};(e.target as unknown as Element).setPointerCapture(e.pointerId);setDragging(true)}
  function move(e:ThreeEvent<PointerEvent>){if(!start.current||!dragging)return;e.stopPropagation();const match=e.ray.intersectPlane(plane,new THREE.Vector3());if(match)p.onMove(id,fit(id,{...pos,x:snap(match.x+start.current.dx),z:snap(match.z+start.current.dz)}))}
  function up(e:ThreeEvent<PointerEvent>){if(!start.current)return;e.stopPropagation();start.current=null;(e.target as unknown as Element).releasePointerCapture(e.pointerId);setDragging(false)}
- return <group ref={obj} position={[pos.x,0,pos.z]} rotation={[0,pos.rotation*Math.PI/180,0]} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><Furniture id={id} height={p.height} onHeight={p.onHeight} doors={p.doors} light={colors[p.light].warm}/></group>
+ return <group ref={obj} position={[pos.x,0,pos.z]} rotation={[0,pos.rotation*Math.PI/180,0]} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><Furniture id={id} height={p.height} onHeight={p.onHeight} doors={p.doors} light={colors[p.light].warm} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/></group>
 }
 function FirstPerson({onLookMode}:{onLookMode:(v:LookMode)=>void}){
  const {camera,gl}=useThree()
@@ -184,19 +189,39 @@ function WebcamAim({layout,height}:{layout:Layout,height:number}){
  useFrame(()=>{camera.position.set(...localPoint(layout.desk,-.20,height+.533,-.194));camera.lookAt(layout.chair.x,1.25,layout.chair.z)})
  return null
 }
-function CameraRig({view,dragging,layout,height,onLookMode}:{view:View,dragging:boolean,layout:Layout,height:number,onLookMode:(v:LookMode)=>void}){
+function SeatRig({layout,seat}:{layout:Layout,seat:RefObject<Pose>}){
+ const xr=useXR(s=>s.session),{camera}=useThree(),controls=useRef<any>(null),keys=useRef(new Set<string>())
+ useEffect(()=>{seat.current={...layout.chair};keys.current.clear();const k=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright']);const down=(e:KeyboardEvent)=>{const key=e.key.toLowerCase();if(k.has(key)&&!['INPUT','SELECT','TEXTAREA'].includes((e.target as HTMLElement)?.tagName)){e.preventDefault();keys.current.add(key)}};const up=(e:KeyboardEvent)=>keys.current.delete(e.key.toLowerCase());const blur=()=>keys.current.clear();window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);seat.current={...layout.chair}}},[layout,seat])
+ useFrame((_,dt)=>{
+  const ctrl=controls.current;if(!ctrl||xr)return
+  const p=seat.current,offset=camera.position.clone().sub(ctrl.target),h=Math.hypot(offset.x,offset.z)
+  // Lock the chair AND the camera when the attempted rotation hits furniture.
+  const yaw=h>.001?normalize(Math.atan2(-offset.x,-offset.z)*180/Math.PI):p.rotation
+  let q=turnChair(layout,p,yaw)
+  if(Math.abs(((yaw-q.rotation+540)%360)-180)>.01){const a=q.rotation*Math.PI/180;offset.x=-Math.sin(a)*h;offset.z=-Math.cos(a)*h;camera.position.copy(ctrl.target).add(offset);camera.lookAt(ctrl.target)}
+  const a=q.rotation*Math.PI/180,f=new THREE.Vector2(Math.sin(a),Math.cos(a)),r=new THREE.Vector2(Math.cos(a),-Math.sin(a)),v=new THREE.Vector2(),k=keys.current
+  if(k.has('w')||k.has('arrowup'))v.add(f);if(k.has('s')||k.has('arrowdown'))v.sub(f);if(k.has('d')||k.has('arrowright'))v.add(r);if(k.has('a')||k.has('arrowleft'))v.sub(r)
+  if(v.lengthSq()){v.normalize().multiplyScalar(Math.min(dt,.05)*.92);q=moveChair(layout,q,v.x,v.y)}
+  const dx=q.x-p.x,dz=q.z-p.z
+  if(Math.abs(dx)+Math.abs(dz)>0){ctrl.target.x+=dx;ctrl.target.z+=dz;camera.position.x+=dx;camera.position.z+=dz;camera.lookAt(ctrl.target)}
+  seat.current=q
+ })
+ return <><PerspectiveCamera makeDefault position={localPoint(layout.chair,0,1.25,-.13)} fov={76} near={.025} far={50}/><OrbitControls ref={controls} target={[layout.chair.x,1.25,layout.chair.z]} enabled={!xr} enablePan={false} minDistance={.13} maxDistance={2.5} enableDamping dampingFactor={.08}/></>
+}
+function CameraRig({view,dragging,layout,height,onLookMode,seat}:{view:View,dragging:boolean,layout:Layout,height:number,onLookMode:(v:LookMode)=>void,seat:RefObject<Pose>}){
  const xr=useXR(s=>s.session), {size}=useThree()
 
  if(view==='top')return <><OrthographicCamera makeDefault position={[W/2,10,L/2]} up={[0,0,-1]} zoom={Math.min(size.width/4.5,size.height/6.5)} near={.01} far={50}/><OrbitControls key="top" target={[W/2,0,L/2]} enabled={!xr} enableRotate={false} enablePan={!dragging} enableZoom={!dragging} minZoom={55} maxZoom={350}/></>
  if(view==='first')return <><PerspectiveCamera makeDefault position={[1.35,1.65,4.02]} fov={74} near={.035} far={100}/>{!xr&&<FirstPerson onLookMode={onLookMode}/>}</>
  if(view==='webcam')return <><PerspectiveCamera makeDefault position={localPoint(layout.desk,-.20,height+.533,-.194)} fov={65} near={.025} far={50}/>{!xr&&<WebcamAim layout={layout} height={height}/>}</>
- if(view==='seat')return <><PerspectiveCamera makeDefault position={localPoint(layout.chair,0,1.25,-.13)} fov={76} near={.025} far={50}/><OrbitControls key="seat" target={[layout.chair.x,1.25,layout.chair.z]} enabled={!xr} enablePan={false} minDistance={.13} maxDistance={2.5} enableDamping dampingFactor={.08}/></>
+ if(view==='seat')return <SeatRig layout={layout} seat={seat}/>
  const v=views[view]
  return <><PerspectiveCamera makeDefault position={v.pos} fov={view==='orbit'?Math.min(78,46*Math.max(1,1.05/(size.width/size.height))):73} near={.03} far={100}/><OrbitControls key={view} target={v.target} enabled={!dragging&&!xr} enableDamping dampingFactor={.08} minDistance={.15} maxDistance={20} maxPolarAngle={Math.PI/2-.005}/></>
 }
 function World(p:SceneProps){
  const [dragging,setDragging]=useState(false),xr=useXR(s=>s.session)
  const [dogInside,setDogInside]=useState(false)
+ const seat=useRef<Pose>({...p.layout.chair})
  const onDogOccupied=(v:boolean)=>{setDogInside(v);p.onDogOccupied(v)}
  const [hidden,setHidden]=useState({Norte:true,Sul:false,Oeste:false,Leste:true})
  const [roof,setRoof]=useState(false)
@@ -209,9 +234,9 @@ function World(p:SceneProps){
  if(p.view==='top'&&!xr)Object.assign(visible,{Norte:true,Sul:true,Oeste:true,Leste:true})
  // Manual cutaway hides all walls, except when entering VR or first person.
  const showRoof=!!xr||(p.view!=='top'&&(none||(!all&&roof)))
- return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging} layout={p.layout} height={p.height} onLookMode={p.onLookMode}/><Lighting mode={p.light}/><Architecture p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
- {p.palette==='original'?<BeforeFurniture light={colors[p.light].warm}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging}/>)}
- <OfficeDog requested={p.door} sofa={p.palette==='original'?{x:1.124,z:1.313,rotation:270}:p.layout.sofa} before={p.palette==='original'} onOccupied={onDogOccupied}/>
+ return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging} layout={p.layout} height={p.height} onLookMode={p.onLookMode} seat={seat}/><Lighting mode={p.light}/><Architecture p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
+ {p.palette==='original'?<BeforeFurniture light={colors[p.light].warm}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/>)}
+ <OfficeDog requested={p.door} sofa={p.palette==='original'?{x:1.704,z:4.013,rotation:0}:p.layout.sofa} before={p.palette==='original'} onOccupied={onDogOccupied}/>
  {!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
  <Electrical top={p.view==='top'&&!xr} labels={p.outlets&&!xr} visible={visible}/>
  {!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}
