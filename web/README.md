@@ -54,3 +54,4 @@ Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle va
 - **Sentado** permite orbitar a partir da altura dos olhos da cadeira.
 - Na primeira pessoa, WASD/setas e arrastar para olhar funcionam sem Pointer Lock; use o clique no canvas para ativar o mouse/trackpad.
 - A porta gira para dentro junto à parede oeste. Quando aberta, o dachshund arlequim isabela visita a sala, passeia e pula no sofá; um pedido de fechamento mantém a porta aberta até ele cruzar a saída.
+- Tela cheia afeta apenas a vista 3D, com alternativa CSS para navegadores sem Fullscreen API. A primeira pessoa solicita Pointer Lock depois do clique; Escape libera o cursor. Sem a API, a câmera pode girar pelo mouse e nas bordas do canvas, mas o cursor do sistema não pode ser preso. A vista Sentado gira a cadeira junto da câmera sem alterar a pose salva.

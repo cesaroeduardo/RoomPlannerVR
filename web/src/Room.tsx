@@ -9,11 +9,12 @@ import BeforeFurniture from './BeforeFurniture'
 import OfficeDog from './OfficeDog'
 import {ROOM,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
 export type View='orbit'|'top'|'north'|'south'|'first'|'webcam'|'seat'
+export type LookMode='idle'|'pending'|'locked'|'fallback'
 export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
 export type Cutaway='auto'|'all'|'none'
 export const xrStore=createXRStore({emulate:false,offerSession:false})
-export type SceneProps={view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blind:boolean,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
+export type SceneProps={view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blind:boolean,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
 const {width:W,length:L,notchX:N,notchZ:D,wall:T,ceiling:H,drop:B,door:DO,window:WI}=ROOM
 const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
@@ -114,46 +115,52 @@ function Selection({id,p,top}:{id:ItemId,p:Pose,top:boolean}){
  <Label p={[p.x,top?.1:Math.min(it.height+.15,2.48),p.z+.22]} text={Object.entries(d).sort((a,b)=>a[1]-b[1]).slice(0,2).map(([s,v])=>s+' '+format(Math.max(0,v))).join(' · ')} kind="outlet"/></group>
 }
 function Movable({id,p,dragging,setDragging}:{id:ItemId,p:SceneProps,dragging:boolean,setDragging:(x:boolean)=>void}){
- const pos=p.layout[id], start=useRef<{dx:number,dz:number}|null>(null)
+ const pos=p.layout[id], obj=useRef<THREE.Group>(null), start=useRef<{dx:number,dz:number}|null>(null)
+ useFrame(({camera})=>{if(!obj.current)return;if(id==='chair'&&p.view==='seat'){const dx=pos.x-camera.position.x,dz=pos.z-camera.position.z;if(Math.hypot(dx,dz)>.03)obj.current.rotation.y=Math.atan2(dx,dz)}else obj.current.rotation.y=pos.rotation*Math.PI/180})
  function down(e:ThreeEvent<PointerEvent>){if(!p.edit||e.button!==0)return;e.stopPropagation();p.onSelect(id);const match=e.ray.intersectPlane(plane,new THREE.Vector3());if(!match)return;start.current={dx:pos.x-match.x,dz:pos.z-match.z};(e.target as unknown as Element).setPointerCapture(e.pointerId);setDragging(true)}
  function move(e:ThreeEvent<PointerEvent>){if(!start.current||!dragging)return;e.stopPropagation();const match=e.ray.intersectPlane(plane,new THREE.Vector3());if(match)p.onMove(id,fit(id,{...pos,x:snap(match.x+start.current.dx),z:snap(match.z+start.current.dz)}))}
  function up(e:ThreeEvent<PointerEvent>){if(!start.current)return;e.stopPropagation();start.current=null;(e.target as unknown as Element).releasePointerCapture(e.pointerId);setDragging(false)}
- return <group position={[pos.x,0,pos.z]} rotation={[0,pos.rotation*Math.PI/180,0]} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><Furniture id={id} height={p.height} onHeight={p.onHeight} doors={p.doors} light={colors[p.light].warm}/></group>
+ return <group ref={obj} position={[pos.x,0,pos.z]} rotation={[0,pos.rotation*Math.PI/180,0]} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><Furniture id={id} height={p.height} onHeight={p.onHeight} doors={p.doors} light={colors[p.light].warm}/></group>
 }
-function FirstPerson(){
+function FirstPerson({onLookMode}:{onLookMode:(v:LookMode)=>void}){
  const {camera,gl}=useThree()
- const keys=useRef(new Set<string>()),look=useRef({yaw:0,pitch:0}),active=useRef(false)
+ const keys=useRef(new Set<string>()),look=useRef({yaw:0,pitch:0}),mode=useRef<LookMode>('idle'),cursor=useRef<{x:number,y:number}|null>(null)
  useEffect(()=>{
   camera.position.set(1.35,1.65,4.02);camera.rotation.order='YXZ';camera.rotation.set(0,0,0)
   look.current={yaw:0,pitch:0};keys.current.clear()
   const canvas=gl.domElement;canvas.tabIndex=0
   const previousTouch=canvas.style.touchAction;canvas.style.touchAction='none'
   canvas.focus({preventScroll:true})
-  let last:{x:number,y:number}|null=null,dragging=false
+  let last:{x:number,y:number}|null=null,dragging=false,timer:ReturnType<typeof setTimeout>|undefined
+  const setMode=(v:LookMode)=>{mode.current=v;onLookMode(v);canvas.style.cursor=v==='idle'?'':'none';last=null;cursor.current=null}
   const validKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'])
   const key=(e:KeyboardEvent)=>e.key.toLowerCase()
-  const down=(e:KeyboardEvent)=>{if(!validKeys.has(key(e))||['INPUT','SELECT','TEXTAREA'].includes((e.target as HTMLElement)?.tagName)||(e.target as HTMLElement)?.isContentEditable)return;e.preventDefault();keys.current.add(key(e))}
-  const up=(e:KeyboardEvent)=>keys.current.delete(key(e))
-  const blur=()=>{keys.current.clear();last=null;dragging=false}
-  const turn=(dx:number,dy:number)=>{if(!Number.isFinite(dx)||!Number.isFinite(dy))return;look.current.yaw-=dx*.003;look.current.pitch=THREE.MathUtils.clamp(look.current.pitch-dy*.003,-Math.PI/2+.045,Math.PI/2-.045);camera.rotation.set(look.current.pitch,look.current.yaw,0,'YXZ')}
   const locked=()=>document.pointerLockElement===canvas
-  const mouse=(e:MouseEvent)=>{if(locked())turn(e.movementX,e.movementY)}
-  const pointerDown=(e:PointerEvent)=>{if(e.button!==0&&e.pointerType!=='touch')return;canvas.focus({preventScroll:true});active.current=true;dragging=true;last={x:e.clientX,y:e.clientY};try{canvas.setPointerCapture(e.pointerId)}catch{}}
-  const pointerMove=(e:PointerEvent)=>{if(locked())return;if(!(dragging||(active.current&&e.pointerType==='mouse'))){last=null;return}if(last)turn(e.clientX-last.x,e.clientY-last.y);last={x:e.clientX,y:e.clientY}}
+  const stop=()=>{clearTimeout(timer);if(locked())document.exitPointerLock?.();setMode('idle');keys.current.clear();dragging=false}
+  const down=(e:KeyboardEvent)=>{if(key(e)==='escape'){stop();return}if(!validKeys.has(key(e))||['INPUT','SELECT','TEXTAREA'].includes((e.target as HTMLElement)?.tagName)||(e.target as HTMLElement)?.isContentEditable)return;e.preventDefault();keys.current.add(key(e))}
+  const up=(e:KeyboardEvent)=>keys.current.delete(key(e))
+  const blur=()=>{keys.current.clear();last=null;cursor.current=null;dragging=false}
+  const turn=(dx:number,dy:number)=>{if(!Number.isFinite(dx)||!Number.isFinite(dy))return;look.current.yaw-=dx*.003;look.current.pitch=THREE.MathUtils.clamp(look.current.pitch-dy*.003,-Math.PI/2+.045,Math.PI/2-.045);camera.rotation.set(look.current.pitch,look.current.yaw,0,'YXZ')}
+  const mouse=(e:MouseEvent)=>{if(locked()){turn(e.movementX,e.movementY);return}if(mode.current!=='fallback')return;const p={x:e.clientX,y:e.clientY};if(last)turn(p.x-last.x,p.y-last.y);last=p;cursor.current=p}
+  const pointerDown=(e:PointerEvent)=>{if(e.button!==0&&e.pointerType!=='touch')return;canvas.focus({preventScroll:true});if(e.pointerType==='mouse')return;dragging=true;last={x:e.clientX,y:e.clientY};try{canvas.setPointerCapture(e.pointerId)}catch{}}
+  const pointerMove=(e:PointerEvent)=>{if(locked()||e.pointerType==='mouse'||!dragging)return;if(last)turn(e.clientX-last.x,e.clientY-last.y);last={x:e.clientX,y:e.clientY}}
   const pointerUp=(e:PointerEvent)=>{dragging=false;last=null;try{if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId)}catch{}}
-  const leave=()=>{last=null}
-  const start=()=>{
-   active.current=true;canvas.focus({preventScroll:true})
-   // Safari/iPad has no dependable Pointer Lock; WASD and pointer drag work without it.
-   const ipad=/iPad|iPhone/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
-   if(!ipad&&typeof canvas.requestPointerLock==='function')try{Promise.resolve(canvas.requestPointerLock()).catch(()=>{})}catch{}
-  }
+  const fallback=()=>{clearTimeout(timer);if(!locked()&&mode.current!=='idle')setMode('fallback')}
+  const change=()=>{clearTimeout(timer);if(locked())setMode('locked');else if(mode.current==='locked')setMode('idle');else if(mode.current==='pending')fallback()}
+  const start=()=>{canvas.focus({preventScroll:true});if(locked()||mode.current==='pending'||mode.current==='fallback')return;setMode('pending');if(typeof canvas.requestPointerLock==='function'){try{Promise.resolve(canvas.requestPointerLock()).catch(fallback);timer=setTimeout(()=>{if(!locked())fallback()},900)}catch{fallback()}}else fallback()}
+  const click=(e:MouseEvent)=>{if(e.button===0&&mode.current==='idle')start()}
   const button=document.getElementById('walk-start')
-  button?.addEventListener('click',start);window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);document.addEventListener('mousemove',mouse)
-  canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerUp);canvas.addEventListener('pointerleave',leave)
-  return()=>{button?.removeEventListener('click',start);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);document.removeEventListener('mousemove',mouse);canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('pointerup',pointerUp);canvas.removeEventListener('pointercancel',pointerUp);canvas.removeEventListener('pointerleave',leave);canvas.style.touchAction=previousTouch;blur();active.current=false;if(locked()&&typeof document.exitPointerLock==='function')document.exitPointerLock()}
- },[camera,gl])
- useFrame((_,dt)=>{const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=f.clone().cross(new THREE.Vector3(0,1,0));const v=new THREE.Vector3(),k=keys.current;if(k.has('w')||k.has('arrowup'))v.add(f);if(k.has('s')||k.has('arrowdown'))v.sub(f);if(k.has('d')||k.has('arrowright'))v.add(r);if(k.has('a')||k.has('arrowleft'))v.sub(r);if(v.lengthSq())v.normalize().multiplyScalar(Math.min(dt,.05)*1.35);const x=THREE.MathUtils.clamp(camera.position.x+v.x,.13,W-.13),z=THREE.MathUtils.clamp(camera.position.z+v.z,.13,L-.13);if(!(x>N-.13&&z<D+.13)){camera.position.x=x;camera.position.z=z}camera.position.y=1.65})
+  // Browser capability, not user-agent sniffing, decides whether actual pointer confinement is possible.
+  button?.addEventListener('click',start);canvas.addEventListener('click',click);window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);document.addEventListener('mousemove',mouse);document.addEventListener('pointerlockchange',change);document.addEventListener('pointerlockerror',fallback);window.addEventListener('room-exit-look',stop)
+  canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerUp)
+  return()=>{button?.removeEventListener('click',start);canvas.removeEventListener('click',click);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);document.removeEventListener('mousemove',mouse);document.removeEventListener('pointerlockchange',change);document.removeEventListener('pointerlockerror',fallback);window.removeEventListener('room-exit-look',stop);canvas.removeEventListener('pointerdown',pointerDown);canvas.removeEventListener('pointermove',pointerMove);canvas.removeEventListener('pointerup',pointerUp);canvas.removeEventListener('pointercancel',pointerUp);canvas.style.touchAction=previousTouch;stop()}
+ },[camera,gl,onLookMode])
+ useFrame((_,dt)=>{
+  // WebKit fallback: at the canvas edge keep turning while the mouse stays at the edge.
+  // The OS cursor itself cannot be confined if Pointer Lock is missing.
+  if(mode.current==='fallback'&&cursor.current){const r=gl.domElement.getBoundingClientRect(),p=cursor.current,edge=24;if(p.y>=r.top&&p.y<=r.bottom){const rate=p.x<r.left+edge?-1:p.x>r.right-edge?1:0;if(rate){look.current.yaw-=rate*Math.min(dt,.05)*1.65;camera.rotation.set(look.current.pitch,look.current.yaw,0,'YXZ')}}}
+  const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=f.clone().cross(new THREE.Vector3(0,1,0));const v=new THREE.Vector3(),k=keys.current;if(k.has('w')||k.has('arrowup'))v.add(f);if(k.has('s')||k.has('arrowdown'))v.sub(f);if(k.has('d')||k.has('arrowright'))v.add(r);if(k.has('a')||k.has('arrowleft'))v.sub(r);if(v.lengthSq())v.normalize().multiplyScalar(Math.min(dt,.05)*1.35);const x=THREE.MathUtils.clamp(camera.position.x+v.x,.13,W-.13),z=THREE.MathUtils.clamp(camera.position.z+v.z,.13,L-.13);if(!(x>N-.13&&z<D+.13)){camera.position.x=x;camera.position.z=z}camera.position.y=1.65
+ })
  return null
 }
 import {useEffect} from 'react'
@@ -177,11 +184,11 @@ function WebcamAim({layout,height}:{layout:Layout,height:number}){
  useFrame(()=>{camera.position.set(...localPoint(layout.desk,-.20,height+.533,-.194));camera.lookAt(layout.chair.x,1.25,layout.chair.z)})
  return null
 }
-function CameraRig({view,dragging,layout,height}:{view:View,dragging:boolean,layout:Layout,height:number}){
+function CameraRig({view,dragging,layout,height,onLookMode}:{view:View,dragging:boolean,layout:Layout,height:number,onLookMode:(v:LookMode)=>void}){
  const xr=useXR(s=>s.session), {size}=useThree()
 
  if(view==='top')return <><OrthographicCamera makeDefault position={[W/2,10,L/2]} up={[0,0,-1]} zoom={Math.min(size.width/4.5,size.height/6.5)} near={.01} far={50}/><OrbitControls key="top" target={[W/2,0,L/2]} enabled={!xr} enableRotate={false} enablePan={!dragging} enableZoom={!dragging} minZoom={55} maxZoom={350}/></>
- if(view==='first')return <><PerspectiveCamera makeDefault position={[1.35,1.65,4.02]} fov={74} near={.035} far={100}/>{!xr&&<FirstPerson/>}</>
+ if(view==='first')return <><PerspectiveCamera makeDefault position={[1.35,1.65,4.02]} fov={74} near={.035} far={100}/>{!xr&&<FirstPerson onLookMode={onLookMode}/>}</>
  if(view==='webcam')return <><PerspectiveCamera makeDefault position={localPoint(layout.desk,-.20,height+.533,-.194)} fov={65} near={.025} far={50}/>{!xr&&<WebcamAim layout={layout} height={height}/>}</>
  if(view==='seat')return <><PerspectiveCamera makeDefault position={localPoint(layout.chair,0,1.25,-.13)} fov={76} near={.025} far={50}/><OrbitControls key="seat" target={[layout.chair.x,1.25,layout.chair.z]} enabled={!xr} enablePan={false} minDistance={.13} maxDistance={2.5} enableDamping dampingFactor={.08}/></>
  const v=views[view]
@@ -202,7 +209,7 @@ function World(p:SceneProps){
  if(p.view==='top'&&!xr)Object.assign(visible,{Norte:true,Sul:true,Oeste:true,Leste:true})
  // Manual cutaway hides all walls, except when entering VR or first person.
  const showRoof=!!xr||(p.view!=='top'&&(none||(!all&&roof)))
- return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging} layout={p.layout} height={p.height}/><Lighting mode={p.light}/><Architecture p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
+ return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging} layout={p.layout} height={p.height} onLookMode={p.onLookMode}/><Lighting mode={p.light}/><Architecture p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
  {p.palette==='original'?<BeforeFurniture light={colors[p.light].warm}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging}/>)}
  <OfficeDog requested={p.door} sofa={p.palette==='original'?{x:1.124,z:1.313,rotation:270}:p.layout.sofa} before={p.palette==='original'} onOccupied={onDogOccupied}/>
  {!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
