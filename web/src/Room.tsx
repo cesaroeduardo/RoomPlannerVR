@@ -6,13 +6,14 @@ import {XR,XROrigin,useXR,createXRStore,useXRControllerLocomotion} from '@react-
 import {Box,Furniture} from './Furniture'
 import HingedDoor from './HingedDoor'
 import BeforeFurniture from './BeforeFurniture'
+import OfficeDog from './OfficeDog'
 import {ROOM,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
 export type View='orbit'|'top'|'north'|'south'|'first'|'webcam'|'seat'
 export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
 export type Cutaway='auto'|'all'|'none'
 export const xrStore=createXRStore({emulate:false,offerSession:false})
-export type SceneProps={view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,door:boolean,doors:boolean,blind:boolean,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
+export type SceneProps={view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blind:boolean,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
 const {width:W,length:L,notchX:N,notchZ:D,wall:T,ceiling:H,drop:B,door:DO,window:WI}=ROOM
 const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
@@ -36,15 +37,15 @@ function Window({open,mode}:{open:boolean,mode:LightMode}){
  {[-.70,.70].map(v=><Box key={v} p={[x+v,y,.072]} s={[.009,WI.height,.008]} c="#28292a"/>)}</group>
 }
 function Door({open}:{open:boolean}){
- const x=DO.x+DO.width,y=DO.height/2, z=L-.012
+ const x=DO.x,y=DO.height/2, z=L-.012
  return <group>
  {[DO.x,DO.x+DO.width].map(k=><Box key={k} p={[k,y,L-.01]} s={[.038,DO.height,.12]} c="#785539" surface="wood"/>)}
  <Box p={[DO.x+DO.width/2,DO.height,L-.01]} s={[DO.width+.053,.038,.12]} c="#785539" surface="wood"/>
- <HingedDoor name="room-door-hinge" position={[x,0,z]} angle={open?-Math.PI/2:0} seconds={open?.56:.44}>
- <Box p={[-DO.width/2,.018+y,0]} s={[DO.width-.034,DO.height-.045,.043]} c="#a87445" r={.004} surface="wood"/>
- <Box p={[-DO.width/2,.03+y,-.024]} s={[DO.width-.105,DO.height-.14,.006]} c="#b38354" surface="wood"/>
- <Box p={[-DO.width+.12,1.02,-.043]} s={[.11,.025,.032]} c="#171717" r={.009}/>
- <Box p={[-DO.width+.12,1.02,.043]} s={[.11,.025,.032]} c="#171717" r={.009}/>
+ <HingedDoor name="room-door-hinge" position={[x,0,z]} angle={open?Math.PI/2:0} seconds={open?.56:.44}>
+ <Box p={[DO.width/2,.018+y,0]} s={[DO.width-.034,DO.height-.045,.043]} c="#a87445" r={.004} surface="wood"/>
+ <Box p={[DO.width/2,.03+y,-.024]} s={[DO.width-.105,DO.height-.14,.006]} c="#b38354" surface="wood"/>
+ <Box p={[DO.width-.12,1.02,-.043]} s={[.11,.025,.032]} c="#171717" r={.009}/>
+ <Box p={[DO.width-.12,1.02,.043]} s={[.11,.025,.032]} c="#171717" r={.009}/>
  </HingedDoor></group>
 }
 function Wall({side,children,visible}:{side:Side,children:ReactNode,visible:Record<Side,boolean>}){
@@ -188,6 +189,8 @@ function CameraRig({view,dragging,layout,height}:{view:View,dragging:boolean,lay
 }
 function World(p:SceneProps){
  const [dragging,setDragging]=useState(false),xr=useXR(s=>s.session)
+ const [dogInside,setDogInside]=useState(false)
+ const onDogOccupied=(v:boolean)=>{setDogInside(v);p.onDogOccupied(v)}
  const [hidden,setHidden]=useState({Norte:true,Sul:false,Oeste:false,Leste:true})
  const [roof,setRoof]=useState(false)
  useFrame(({camera})=>{if(xr||p.view==='first'||p.view==='webcam'||p.view==='seat'||p.view==='top')return;const x=camera.position.x-center.x,z=camera.position.z-center.z;const m=Math.max(Math.abs(x),Math.abs(z),.01)
@@ -199,8 +202,9 @@ function World(p:SceneProps){
  if(p.view==='top'&&!xr)Object.assign(visible,{Norte:true,Sul:true,Oeste:true,Leste:true})
  // Manual cutaway hides all walls, except when entering VR or first person.
  const showRoof=!!xr||(p.view!=='top'&&(none||(!all&&roof)))
- return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging} layout={p.layout} height={p.height}/><Lighting mode={p.light}/><Architecture p={xr?{...p,view:'first'}:p} visible={visible} ceiling={showRoof}/>
+ return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging} layout={p.layout} height={p.height}/><Lighting mode={p.light}/><Architecture p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
  {p.palette==='original'?<BeforeFurniture light={colors[p.light].warm}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging}/>)}
+ <OfficeDog requested={p.door} sofa={p.palette==='original'?{x:1.124,z:1.313,rotation:270}:p.layout.sofa} before={p.palette==='original'} onOccupied={onDogOccupied}/>
  {!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
  <Electrical top={p.view==='top'&&!xr} labels={p.outlets&&!xr} visible={visible}/>
  {!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}

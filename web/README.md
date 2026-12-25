@@ -53,3 +53,4 @@ Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle va
 - **Webcam** simula a câmera 3D no centro superior do Alienware, acompanhando a altura da mesa. Não acessa a webcam real.
 - **Sentado** permite orbitar a partir da altura dos olhos da cadeira.
 - Na primeira pessoa, WASD/setas e arrastar para olhar funcionam sem Pointer Lock; use o clique no canvas para ativar o mouse/trackpad.
+- A porta gira para dentro junto à parede oeste. Quando aberta, o dachshund arlequim isabela visita a sala, passeia e pula no sofá; um pedido de fechamento mantém a porta aberta até ele cruzar a saída.
