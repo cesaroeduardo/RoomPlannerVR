@@ -10,9 +10,29 @@ function makeTexture(data:Uint8ClampedArray,n:number,srgb:boolean,repeat:number)
  const c=document.createElement('canvas');c.width=c.height=n;c.getContext('2d')!.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>,n,n),0,0)
  const t=new THREE.CanvasTexture(c);t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repeat,repeat);t.anisotropy=4;return t
 }
+// Short overlapping passes of a steel trowel: different directions, pressure and edge shapes.
+function trowelPasses(n:number){
+ const c=document.createElement('canvas');c.width=c.height=n;const ctx=c.getContext('2d')!
+ ctx.fillStyle='#808080';ctx.fillRect(0,0,n,n)
+ let seed=72981;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ for(let k=0;k<1150;k++){
+  const x=rnd()*n,y=rnd()*n,angle=rnd()*Math.PI*2,w=9+rnd()*38,h=6+rnd()*21,sign=rnd()>.47?255:0,alpha=.12+rnd()*.25
+  const shade=(a:number)=>`rgba(${sign},${sign},${sign},${a})`
+  const bend=(rnd()-.5)*h*.9,tip=(rnd()-.5)*w*.3
+  for(const dx of [-n,0,n])for(const dy of [-n,0,n]){
+   if(x+dx<-w||x+dx>n+w||y+dy<-w||y+dy>n+w)continue
+   ctx.save();ctx.translate(x+dx,y+dy);ctx.rotate(angle)
+   const grad=ctx.createLinearGradient(-w*.57,-h*.38,w*.56,h*.46)
+   grad.addColorStop(0,shade(0));grad.addColorStop(.21,shade(alpha*.58));grad.addColorStop(.55,shade(alpha));grad.addColorStop(.86,shade(alpha*.48));grad.addColorStop(1,shade(0))
+   ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(-w*.55,-h*.24);ctx.quadraticCurveTo(-w*.28,-h*.64,w*.13,-h*.48);ctx.quadraticCurveTo(w*.52,-h*.3,w*.52+tip,h*.05);ctx.quadraticCurveTo(w*.21,h*.6,-w*.15,h*.47+bend);ctx.quadraticCurveTo(-w*.49,h*.32,-w*.55,-h*.24);ctx.fill();ctx.restore()
+  }
+ }
+ return ctx.getImageData(0,0,n,n).data
+}
 export function materialMaps(kind:MaterialKind):Maps{
  const found=cache.get(kind);if(found)return found
  const n=512,col=new Uint8ClampedArray(n*n*4),bump=new Uint8ClampedArray(n*n*4)
+ const trowel=kind==='concrete'?trowelPasses(n):null
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const u=x/n,v=y/n,i=(y*n+x)*4,grain=hash(x,y),soft=noise(u*45,v*45);let value=0.96,h=.5
   if(kind==='wood'){
@@ -30,12 +50,11 @@ export function materialMaps(kind:MaterialKind):Maps{
    const q=Math.pow(Math.sin(u*Math.PI*2*56)*Math.sin(v*Math.PI*2*56),2)
    value=.88+q*.07+grain*.04;h=.42+q*.17
   }else if(kind==='concrete'){
-   // Large irregular overlapping trowel clouds, warped directional swipes, fine pores.
-   const warpX=u+(noise(u*3.3,v*4.1)-.5)*.20,warpY=v+(noise(u*4.7+13,v*3.7)-.5)*.17
-   const clouds=noise(warpX*4.2,warpY*5.0),streak=noise((warpX+warpY*.60)*15,(warpY-warpX*.33)*4.7)
-   const fine=noise(warpX*26,warpY*30),ridge=1-Math.abs(2*streak-1),sweep=Math.pow(ridge,7)
-   value=.91+(clouds-.5)*.17+(streak-.5)*.065+(fine-.5)*.035-sweep*.025+(grain-.5)*.023
-   h=.50+(clouds-.5)*.13+(streak-.5)*.10+(fine-.5)*.065-sweep*.035+(grain-.5)*.05
+   // Thin, short irregular passes, without repeated directional stripes.
+   const warpX=u+(noise(u*3.3,v*4.1)-.5)*.12,warpY=v+(noise(u*4.7+13,v*3.7)-.5)*.11
+   const clouds=noise(warpX*6.2,warpY*6.8),fine=noise(warpX*30,warpY*34),stroke=trowel![i]/255-.5
+   value=.89+(clouds-.5)*.12+stroke*.78+(fine-.5)*.026+(grain-.5)*.017
+   h=.50+(clouds-.5)*.06+stroke*.43+(fine-.5)*.035+(grain-.5)*.035
   }else if(kind==='paint'){
    value=.98+(soft-.5)*.014+(grain-.5)*.012;h=.49+(soft-.5)*.035+(grain-.5)*.035
   }else if(kind==='ceramic'){value=.91+(soft-.5)*.1+(grain-.5)*.03;h=.5+(soft-.5)*.14}
@@ -45,7 +64,7 @@ export function materialMaps(kind:MaterialKind):Maps{
   col[i+3]=bump[i+3]=255
  }
  const roughness={wood:.55,fabric:.98,paint:.92,concrete:.95,rubber:.95,metal:.43,plastic:.66,ceramic:.72}[kind]
- const bumpScale={wood:.003,fabric:.0012,paint:.0003,concrete:.0014,rubber:.0017,metal:.0004,plastic:.0006,ceramic:.0011}[kind]
+ const bumpScale={wood:.003,fabric:.0012,paint:.0003,concrete:.0010,rubber:.0017,metal:.0004,plastic:.0006,ceramic:.0011}[kind]
  const repeat={wood:1,fabric:3,paint:3,concrete:1,rubber:3,metal:2,plastic:2,ceramic:1}[kind]
  const maps={color:makeTexture(col,n,true,repeat),bump:makeTexture(bump,n,false,repeat),roughness,bumpScale};cache.set(kind,maps);return maps
 }

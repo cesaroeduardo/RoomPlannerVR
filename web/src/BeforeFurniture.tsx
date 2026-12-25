@@ -2,6 +2,7 @@ import {useMemo} from 'react'
 import {useGLTF} from '@react-three/drei'
 import * as THREE from 'three'
 import {Box,Furniture} from './Furniture'
+import {useInteractions,sceneClick} from './SceneInteractions'
 import type {Vec} from './geometry'
 
 // Actor locations from Content/VRTemplate/Maps/NewRoom2.umap, converted from cm to m.
@@ -13,6 +14,7 @@ function SourceModel({name,position,rotation=0,center=false,color,scale=[1,1,1]}
  return <group position={position} rotation={[0,rotation,0]} scale={scale}><primitive object={model}/></group>
 }
 export default function BeforeFurniture({light,height,onHeight,keyLightOn,keyLightBrightness,keyLightTemperature}:{light:number,height:number,onHeight:(n:number)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number}){
+ const scene=useInteractions()
  return <group name="before-original-NewRoom2">
  {/* Owner confirmed that the equipment is identical, only relocated to the east wall. */}
  <group position={[2.425,0,1.6134]} rotation={[0,-Math.PI/2,0]}>
@@ -30,15 +32,15 @@ export default function BeforeFurniture({light,height,onHeight,keyLightOn,keyLig
  <Box p={[-.755,.37,0]} s={[.11,.49,.71]} c="#706052" r={.05} surface="fabric"/>
  <Box p={[.755,.37,.23]} s={[.11,.49,1.17]} c="#706052" r={.05} surface="fabric"/>
  </group>
- <group name="Luminária original no canto da janela" position={[1.924,0,.183]}>
+ <group name="Luminária original no canto da janela" position={[1.924,0,.183]} onClick={sceneClick(scene,'beforeLamp')}>
  {[-.14,.14].flatMap(x=>[-.115,.115].map(z=><Box key={x+','+z} p={[x,.61,z]} s={[.018,1.22,.018]} c="#353535"/>))}
  {[.035,.40,.77,1.22].map(y=><Box key={y} p={[0,y,0]} s={[.306,.025,.251]} c="#9a8069" surface="wood"/>)}
- <Box p={[0,1.10,0]} s={[.22,.20,.22]} c="#efe1c4" em={light*.9} r={.01}/>
- <pointLight position={[0,1.12,0]} color="#ffd3a2" intensity={light*3.5} distance={2.5}/></group>
+ <Box p={[0,1.10,0]} s={[.22,.20,.22]} c="#efe1c4" em={scene.state.beforeLamp?light*.9:0} r={.01}/>
+ <pointLight position={[0,1.12,0]} color="#ffd3a2" intensity={scene.state.beforeLamp?light*3.5:0} distance={2.5}/></group>
  <SourceModel name="television-panel" position={[1.974,.845,4.703]} rotation={-Math.PI/2} color="#a8947e"/>
- <group name="TV original no rack" position={[1.974,1.54,4.643]} rotation={[0,Math.PI,0]}>
+ <group name="TV original no rack" onClick={sceneClick(scene,'tv')} position={[1.974,1.54,4.643]} rotation={[0,Math.PI,0]}>
  <Box p={[0,0,0]} s={[1.06,.608,.046]} c="#1d1e20" r={.007}/>
- <Box p={[0,.002,.025]} s={[1.025,.574,.004]} c="#15191e" r={.002}/>
+ <Box p={[0,.002,.025]} s={[1.025,.574,.004]} c={scene.state.tv?"#303a43":"#08090a"} em={scene.state.tv?.35:0} r={.002}/>
  <Box p={[0,-.294,.028]} s={[.018,.002,.001]} c="#808387"/>
  </group>
  </group>

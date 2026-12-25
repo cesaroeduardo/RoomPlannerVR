@@ -3,6 +3,8 @@ import {RoundedBox,useTexture} from '@react-three/drei'
 import * as THREE from 'three'
 import type {ItemId,Vec} from './geometry'
 import HingedDoor from './HingedDoor'
+import {useInteractions,sceneClick} from './SceneInteractions'
+import {CABINET_KEYS} from './sceneControls'
 import {makeTwitter,makeTabletCursor,appleLogo} from './DeviceScreens'
 import {materialMaps,type MaterialKind} from './materials'
 const dark='#30302f', metal='#191a1c', wood='#b9895b', fabric='#b8aa95', leaf='#536640'
@@ -190,13 +192,14 @@ function HuaweiRouter(){
  </group>
 }
 function Monitor({p,w,h,angle=0,model}:{p:Vec,w:number,h:number,angle?:number,model:'alienware'|'benq'}){
+ const scene=useInteractions(),monitorId=model==='benq'?'monitorSecondary':'monitorMain',powered=scene.state[monitorId]
  const benq=model==='benq',bezel=benq?.032:.010,depth=benq?.060:.025
- const source=useTexture(import.meta.env.BASE_URL+'textures/moraine-lake.jpg')
- const landscape=useMemo(()=>{if(!benq)return makeTwitter(source.image as HTMLImageElement);const t=source.clone(),aspect=(w-bezel)/(h-bezel-.006),photo=source.image.width/source.image.height;t.repeat.set(aspect/photo,1);t.offset.set((1-t.repeat.x)/2,0);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.needsUpdate=true;return t},[source,benq,w,h,bezel])
+ const [source,avatar]=useTexture([import.meta.env.BASE_URL+'textures/moraine-lake.jpg',import.meta.env.BASE_URL+'textures/cesaroeduardo-x-avatar.jpg'])
+ const landscape=useMemo(()=>{if(!benq)return makeTwitter(source.image as HTMLImageElement,avatar.image as HTMLImageElement);const t=source.clone(),aspect=(w-bezel)/(h-bezel-.006),photo=source.image.width/source.image.height;t.repeat.set(aspect/photo,1);t.offset.set((1-t.repeat.x)/2,0);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.needsUpdate=true;return t},[source,avatar,benq,w,h,bezel])
  useEffect(()=>()=>landscape.dispose(),[landscape])
- return <group position={p} rotation={[0,angle,0]}>
+ return <group position={p} rotation={[0,angle,0]} onClick={sceneClick(scene,monitorId)}>
  <Box p={[0,0,0]} s={[w,h,depth]} c={benq?'#151515':'#1d1e20'} r={.009} surface="plastic"/>
- <mesh position={[0,.004,depth/2+.001]}><planeGeometry args={[w-bezel,h-bezel-.006]}/><meshStandardMaterial map={landscape} emissiveMap={landscape} emissive="#ffffff" emissiveIntensity={.32} roughness={.35}/></mesh>
+ <mesh position={[0,.004,depth/2+.001]}><planeGeometry args={[w-bezel,h-bezel-.006]}/><meshStandardMaterial map={powered?landscape:null} emissiveMap={powered?landscape:null} color={powered?"#ffffff":"#101215"} emissive={powered?"#ffffff":"#000000"} emissiveIntensity={powered?.32:0} roughness={.35}/></mesh>
  {!benq&&<Box p={[0,-.028,-.032]} s={[w*.55,h*.56,.037]} c="#252628" r={.012} surface="plastic"/>}
  <Box p={[0,-h*.5+.010,depth/2+.003]} s={[w*.17,.003,.001]} c={benq?'#777777':'#bababa'}/>
  <Box p={[0,-h*.5-.050,-.025]} s={[.042,.10,.045]} c={metal} surface="metal"/>
@@ -213,10 +216,11 @@ function RoundedPanel({position,width,height,depth,radius,color,emissive=0}:{pos
  return <mesh position={position} geometry={geometry} castShadow receiveShadow><meshStandardMaterial color={color} emissive={color} emissiveIntensity={emissive} roughness={.44}/></mesh>
 }
 function KeyLight({height,p,on,brightness,temperature}:{height:number,p:Vec,on:boolean,brightness:number,temperature:number}){
+ const scene=useInteractions()
  const target=useRef<THREE.Object3D>(null),spot=useRef<THREE.SpotLight>(null)
  useLayoutEffect(()=>{if(target.current&&spot.current)spot.current.target=target.current as unknown as typeof spot.current.target},[])
  const mix=THREE.MathUtils.clamp((temperature-2900)/4100,0,1),color=new THREE.Color('#ffd2a0').lerp(new THREE.Color('#e6f1ff'),mix),power=on?brightness/100:0
- return <group name="Elgato Key Light" position={[p[0],height,p[2]]}>
+ return <group name="Elgato Key Light" position={[p[0],height,p[2]]} onClick={sceneClick(scene,'keyLight')}>
  <Box p={[0,-.025,-.025]} s={[.082,.068,.072]} c="#161616" r={.008} surface="metal"/>
  <Rod a={[0,.018,-.045]} b={[0,.846,-.045]} r={.014} c="#282828"/>
  <Sphere p={[0,.85,-.045]} s={[.020,.020,.020]} c="#222222"/>
@@ -386,6 +390,7 @@ function AnittaSofa(){
  </group>
 }
 export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLightBrightness=45,keyLightTemperature=4500}:{id:ItemId,height:number,doors:boolean,light:number,onHeight?:(x:number)=>void,keyLightOn?:boolean,keyLightBrightness?:number,keyLightTemperature?:number}){
+ const scene=useInteractions()
  switch(id){
  case 'desk':return <group>
  <Box p={[0,height-.024,0]} s={[1.9,.048,.75]} c={wood} r={.02} surface="wood"/>
@@ -417,13 +422,13 @@ export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLig
  case 'rug':return <Box p={[0,.006,0]} s={[1.3,.012,2.4]} c="#424341" r={.025} surface="rubber"/>
  case 'console':return <group><Box p={[0,.39,0]} s={[2.17,.78,.4]} c={dark}/><Box p={[0,.79,0]} s={[2.17,.02,.4]} c={wood} r={.006}/>
  {Array.from({length:4},(_,i)=><group key={i}><Box p={[-.81375+i*.5425,.41,.203]} s={[.533,.69,.017]} c="#353432" r={.003}/><Box p={[-.81375+i*.5425,.72,.217]} s={[.10,.012,.019]} c={metal}/></group>)}
- <Plant p={[-.7,.8,0]} size={.2}/><Cylinder p={[.75,.815,0]} top={.075} bottom={.075} h={.03} c={metal}/><Sphere p={[.75,.925,0]} s={[.115,.115,.115]} c="#ffe3ad" em={light*1.9}/><pointLight position={[.75,.95,.05]} color="#ffc886" intensity={light*4} distance={2}/></group>
+ <Plant p={[-.7,.8,0]} size={.2}/><group onClick={sceneClick(scene,'windowLamp')}><Cylinder p={[.75,.815,0]} top={.075} bottom={.075} h={.03} c={metal}/><Sphere p={[.75,.925,0]} s={[.115,.115,.115]} c={scene.state.windowLamp?"#ffe3ad":"#dedbd3"} em={scene.state.windowLamp?light*1.9:0}/></group><pointLight position={[.75,.95,.05]} color="#ffc886" intensity={scene.state.windowLamp?light*4:0} distance={2}/></group>
  case 'cabinet':return <group><Box p={[0,1.25,0]} s={[1.6,2.5,.6]} c="#343332"/>
  <Box p={[0,.08,.29]} s={[1.56,.12,.01]} c="#282725"/>
- {Array.from({length:4},(_,i)=>{const left=i%2===0, hinge=-.8+i*.4+(left?.008:.392), sign=left?1:-1;return <HingedDoor key={i} name={'cabinet-door-hinge-'+(i+1)} position={[hinge,1.27,.31]} angle={doors?(left?-Math.PI/2:Math.PI/2):0} seconds={doors?.48:.40} delay={.045*(doors?i:3-i)}><Box p={[sign*.192,0,0]} s={[.384,2.43,.024]} c="#393836" r={.004}/><Box p={[sign*.34,-.05,.025]} s={[.016,.28,.027]} c="#141414" r={.006}/></HingedDoor>})}</group>
+ {Array.from({length:4},(_,i)=>{const left=i%2===0, hinge=-.8+i*.4+(left?.008:.392), sign=left?1:-1,open=scene.state[CABINET_KEYS[i]];return <HingedDoor key={i} name={'cabinet-door-hinge-'+(i+1)} position={[hinge,1.27,.31]} angle={open?(left?-Math.PI/2:Math.PI/2):0} seconds={open?.48:.40} delay={.045*(open?i:3-i)}><group onClick={sceneClick(scene,CABINET_KEYS[i])}><Box p={[sign*.192,0,0]} s={[.384,2.43,.024]} c="#393836" r={.004}/><Box p={[sign*.34,-.05,.025]} s={[.016,.28,.027]} c="#141414" r={.006}/></group></HingedDoor>})}</group>
  case 'sofa':return <AnittaSofa/>
  case 'table':return <group><Cylinder p={[0,.51,0]} top={.21} bottom={.21} h={.036} c={wood}/>{[0,1,2].map(i=><Rod key={i} a={[Math.cos(i*2.094)*.15,0,Math.sin(i*2.094)*.15]} b={[Math.cos(i*2.094)*.11,.50,Math.sin(i*2.094)*.11]} r={.013}/>)}<Plant p={[0,.53,0]} size={.13}/></group>
- case 'lamp':return <group><Cylinder p={[0,.03,0]} top={.14} bottom={.14} h={.06} c={metal}/><Rod a={[0,.045,0]} b={[0,1.25,0]} r={.015}/><Rod a={[0,1.25,0]} b={[0,1.58,.15]} r={.014}/><Rod a={[0,1.58,.15]} b={[0,1.52,.31]} r={.014}/><Cylinder p={[0,1.45,.31]} top={.065} bottom={.155} h={.14} c={metal}/><Sphere p={[0,1.38,.31]} s={[.071,.028,.071]} c="#ffdeb0" em={light*2}/><spotLight position={[0,1.37,.31]} angle={.8} penumbra={.8} intensity={light*4} color="#ffd39b" distance={2.0}/></group>
+ case 'lamp':return <group onClick={sceneClick(scene,'floorLamp')}><Cylinder p={[0,.03,0]} top={.14} bottom={.14} h={.06} c={metal}/><Rod a={[0,.045,0]} b={[0,1.25,0]} r={.015}/><Rod a={[0,1.25,0]} b={[0,1.58,.15]} r={.014}/><Rod a={[0,1.58,.15]} b={[0,1.52,.31]} r={.014}/><Cylinder p={[0,1.45,.31]} top={.065} bottom={.155} h={.14} c={metal}/><Sphere p={[0,1.38,.31]} s={[.071,.028,.071]} c={scene.state.floorLamp?"#ffdeb0":"#dedbd3"} em={scene.state.floorLamp?light*2:0}/><spotLight position={[0,1.37,.31]} angle={.8} penumbra={.8} intensity={scene.state.floorLamp?light*4:0} color="#ffd39b" distance={2.0}/></group>
  case 'picture':return <LandscapeFrame/>
  case 'pcRack':return <group>
  {/* Open frame: top at minimum desk height, no side or rear panels. */}

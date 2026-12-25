@@ -2,7 +2,7 @@ import {useMemo,useRef,type RefObject} from 'react'
 import {useFrame} from '@react-three/fiber'
 import * as THREE from 'three'
 import type {Pose,Vec} from './geometry'
-import {DOG_TIME as T,JUMP_APPROACH,dogLeap,dogCircle} from './dogMotion'
+import {DOG_TIME as T,JUMP_APPROACH,REST_FRONT_DISTANCE,dogLeap,dogCircle} from './dogMotion'
 
 // Poco: muted cream/isabella merle, medium brown-taupe patches, tan points,
 // pale blue-grey eyes, brown-pink nose and soft hanging ears.
@@ -11,11 +11,15 @@ const fract=(n:number)=>n-Math.floor(n)
 const hash=(x:number,y:number,z:number,seed:number)=>fract(Math.sin(x*127.1+y*311.7+z*74.7+seed*19.7)*43758.5453)
 function noise(x:number,y:number,z:number,seed:number){const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),f=(v:number)=>v*v*(3-2*v),u=f(x-X),v=f(y-Y),w=f(z-Z),m=THREE.MathUtils.lerp;return m(m(m(hash(X,Y,Z,seed),hash(X+1,Y,Z,seed),u),m(hash(X,Y+1,Z,seed),hash(X+1,Y+1,Z,seed),u),v),m(m(hash(X,Y,Z+1,seed),hash(X+1,Y,Z+1,seed),u),m(hash(X,Y+1,Z+1,seed),hash(X+1,Y+1,Z+1,seed),u),v),w)}
 function coatColors(g:THREE.BufferGeometry,baseColor:string,seed:number,head=false,realUnits=false){
- const p=g.attributes.position,colors=new Float32Array(p.count*3),base=new THREE.Color(baseColor),patch=new THREE.Color('#87786d'),fleck=new THREE.Color('#dbccba'),point=new THREE.Color(tan),scale=realUnits?30:3.6
+ const p=g.attributes.position,colors=new Float32Array(p.count*3),base=new THREE.Color(baseColor),patch=new THREE.Color('#87786d'),fleck=new THREE.Color('#dbccba'),point=new THREE.Color(tan),browColor=new THREE.Color('#987050'),scale=realUnits?30:3.6
  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),u=x*scale,v=y*scale,w=z*scale
   const n=.64*noise(u,v,w,seed)+.23*noise(u*2.8+5,v*2.8,w*2.8,seed)+.13*noise(u*7,v*7+2,w*7,seed),island=THREE.MathUtils.smoothstep(n,.46,.61),mottle=noise(u*9,v*9,w*9,seed)
   const c=base.clone().lerp(patch,island*(head?.66:.92)).lerp(fleck,THREE.MathUtils.smoothstep(mottle,.58,.86)*.27)
-  if(head)c.lerp(point,THREE.MathUtils.smoothstep(z,.035,.135)*.65)
+  if(head){c.lerp(point,THREE.MathUtils.smoothstep(z,.035,.135)*.65)
+   // Tan points over the eyes are pigmentation on the coat, not geometry.
+   const brow=Math.exp(-(((Math.abs(x)-.043)/.015)**2+((y-.037)/.012)**2+((z-.036)/.026)**2))
+   c.lerp(browColor,brow*.72)
+  }
   colors.set([c.r,c.g,c.b],i*3)
  }g.setAttribute('color',new THREE.BufferAttribute(colors,3));return g
 }
@@ -28,7 +32,7 @@ type Section=[number,number,number,number] // z, center y, horizontal radius, ve
 function blendCurl(x:number,z:number,amount:number){
  // A continuous constant-length arc, rather than blending two meshes linearly.
  // Enough clearance between the rib cage and the inner curve avoids pinching.
- if(amount<.0001)return {x,z,angle:0}
+ if(Math.abs(amount)<.0001)return {x,z,angle:0}
  const radius=.182/amount,theta=z/radius
  return {x:radius*(1-Math.cos(theta))+x*Math.cos(theta)-.050*amount,z:radius*Math.sin(theta)-x*Math.sin(theta),angle:theta}
 }
@@ -44,6 +48,17 @@ function Skin({sections,position=[0,0,0],head=false,color=fawn,seed=3,flex}:{sec
  useFrame(()=>{if(!flex||Math.abs(flex.current-last.current)<.007)return;last.current=flex.current;const p=geometry.attributes.position;for(let i=0;i<p.count;i++){const j=i*3,q=blendCurl(initial[j],initial[j+2],flex.current);p.setXYZ(i,q.x,initial[j+1],q.z)}p.needsUpdate=true;geometry.computeVertexNormals();geometry.computeBoundingSphere()})
  return <mesh ref={mesh} position={position} geometry={geometry} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.82}/></mesh>
 }
+function LegMesh({front,seed}:{front:boolean,seed:number}){
+ // One continuous anatomical leg with a tapering wrist/ankle and a flattened paw.
+ const geometry=useMemo(()=>{const sec=[ [ .019,0,.014,.018],[.006,0,.028,.030],[-.035,-.004,.026,.027],[-.073,.002,.017,.018],[-.100,.016,.022,.030],[-.119,.025,.024,.032],[-.132,.024,.004,.006] ],rows=42,sides=28,verts:number[]=[],indices:number[]=[]
+  const cat=(a:number,b:number,c:number,d:number,t:number)=>.5*(2*b+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t)
+  for(let j=0;j<=rows;j++){const f=j/rows*(sec.length-1),i=Math.min(sec.length-2,Math.floor(f)),t=f-i,prev=sec[Math.max(0,i-1)],a=sec[i],b=sec[i+1],next=sec[Math.min(sec.length-1,i+2)],v=a.map((n,k)=>cat(prev[k],n,b[k],next[k],t));for(let k=0;k<=sides;k++){const angle=k/sides*Math.PI*2,scale=front?1:.84;verts.push(Math.cos(angle)*Math.max(.001,v[2])*scale,v[0],v[1]+Math.sin(angle)*Math.max(.001,v[3])*scale);if(j<rows&&k<sides){const n=j*(sides+1)+k,m=n+sides+1;indices.push(n,n+1,m,n+1,m+1)}}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(indices);g.computeVertexNormals();coatColors(g,'#b49e88',seed,false,true)
+  const p=g.attributes.position,c=g.attributes.color,base=new THREE.Color(),brown=new THREE.Color('#9b6e4c')
+  for(let i=0;i<p.count;i++){base.fromBufferAttribute(c,i).lerp(brown,THREE.MathUtils.smoothstep(-p.getY(i),.014,.086)*.93);c.setXYZ(i,base.r,base.g,base.b)}return g
+ },[front,seed])
+ return <group><mesh geometry={geometry} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.88}/></mesh>{[-.014,0,.014].map(x=><Coat key={x} position={[x*(front?1:.84),-.119,.052]} size={[.0022,.0024,.005]} color="#51423d"/>)}</group>
+}
 const torso:Section[]=[[-.272,.155,.006,.006],[-.238,.150,.045,.052],[-.184,.154,.060,.064],[-.09,.155,.070,.063],[.027,.166,.077,.071],[.128,.174,.087,.094],[.194,.193,.071,.083],[.238,.216,.057,.062],[.273,.246,.033,.035],[.281,.247,.003,.003]]
 const skull:Section[]=[[-.075,.005,.004,.004],[-.056,.013,.044,.054],[-.015,.012,.061,.066],[.025,-.002,.052,.053],[.058,-.021,.044,.035],[.076,-.028,.036,.028],[.106,-.031,.028,.024],[.119,-.030,.020,.018],[.124,-.03,.003,.003]]
 type Waypoint={t:number,p:Vec}
@@ -51,18 +66,18 @@ const front=(p:Pose,d:number,y=0):Vec=>[p.x+Math.sin(p.rotation*Math.PI/180)*d,y
 function route(sofa:Pose,before:boolean):Waypoint[]{
  const seat=before?.455:.44,corner=before?-.46:-.58,a=sofa.rotation*Math.PI/180
  const shift=(p:Vec):Vec=>[p[0]+Math.cos(a)*corner,p[1],p[2]-Math.sin(a)*corner]
- const close=shift(front(sofa,JUMP_APPROACH)),on=shift(front(sofa,.045,seat))
+ const close=shift(front(sofa,JUMP_APPROACH)),on=shift(front(sofa,REST_FRONT_DISTANCE,seat))
  const first:Waypoint[]=[{t:0,p:[.49,0,5.18]},{t:1.5,p:[.49,0,4.42]},{t:3.0,p:before?[.68,0,3.82]:[.94,0,3.57]},{t:4.5,p:before?[.72,0,3.05]:[1.38,0,2.94]}]
  if(before)first.push({t:5.3,p:[.74,0,4.02]})
  return [...first,{t:T.prep,p:close},{t:T.takeoff,p:close},{t:T.land,p:on},{t:T.circles,p:on},{t:T.exit,p:on},{t:T.exitLand,p:close},{t:14.7,p:before?[.74,0,4.02]:[1.38,0,2.94]},{t:16.2,p:before?[.68,0,3.82]:[.94,0,3.57]},{t:17.6,p:[.49,0,4.42]},{t:T.end,p:[.49,0,5.18]}]
 }
-function sample(points:Waypoint[],t:number){
+function sample(points:Waypoint[],t:number,sofaRotation:number){
  let i=points.findIndex(v=>v.t>=t);if(i<=0)i=1
  const a=points[i-1],b=points[i],u=THREE.MathUtils.clamp((t-a.t)/(b.t-a.t),0,1)
  const jump=a.p[1]!==b.p[1],paused=a.p===b.p,prep=t>=T.prep&&t<T.takeoff,circle=t>=T.land&&t<T.circles,rest=t>=T.circles&&t<=T.exit
  let p:THREE.Vector3;let dx=b.p[0]-a.p[0],dz=b.p[2]-a.p[2],spin=0
  if(jump){const j=dogLeap(u,a.p[1],b.p[1]);p=new THREE.Vector3(...a.p).lerp(new THREE.Vector3(...b.p),j.travel);p.y=j.y}
- else if(circle){const v=dogCircle((t-T.land)/(T.circles-T.land));p=new THREE.Vector3(...a.p);p.x+=v.x;p.z+=v.z;spin=v.angle}
+ else if(circle){const v=dogCircle((t-T.land)/(T.circles-T.land));p=new THREE.Vector3(...a.p);const r=sofaRotation*Math.PI/180;p.x+=v.x*Math.cos(r)+v.z*Math.sin(r);p.z+=-v.x*Math.sin(r)+v.z*Math.cos(r);spin=v.angle}
  else if(paused)p=new THREE.Vector3(...a.p)
  else {const prev=points[Math.max(0,i-2)],next=points[Math.min(points.length-1,i+1)],A=new THREE.Vector3(...a.p),B=new THREE.Vector3(...b.p),P=new THREE.Vector3(...prev.p),N=new THREE.Vector3(...next.p),m0=prev.p[1]===a.p[1]?B.clone().sub(P).multiplyScalar(.40):B.clone().sub(A).multiplyScalar(.30),m1=next.p[1]===b.p[1]?N.clone().sub(A).multiplyScalar(.40):B.clone().sub(A).multiplyScalar(.30),u2=u*u,u3=u2*u
   p=A.clone().multiplyScalar(2*u3-3*u2+1).addScaledVector(m0,u3-2*u2+u).addScaledVector(B,-2*u3+3*u2).addScaledVector(m1,u3-u2);let tang=A.clone().multiplyScalar(6*u2-6*u).addScaledVector(m0,3*u2-4*u+1).addScaledVector(B,-6*u2+6*u).addScaledVector(m1,3*u2-2*u);dx=tang.x;dz=tang.z}
@@ -70,7 +85,7 @@ function sample(points:Waypoint[],t:number){
 
 }
 export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{requested:boolean,sofa:Pose,desk:Pose,before:boolean,onOccupied:(v:boolean)=>void}){
- const root=useRef<THREE.Group>(null),body=useRef<THREE.Group>(null),lying=useRef(0),legs=useRef<(THREE.Group|null)[]>([]),tail=useRef<THREE.Group>(null),head=useRef<THREE.Group>(null),collar=useRef<THREE.Mesh>(null),eyes=useRef<(THREE.Group|null)[]>([])
+ const root=useRef<THREE.Group>(null),body=useRef<THREE.Group>(null),lying=useRef(0),shapeFlex=useRef(0),legs=useRef<(THREE.Group|null)[]>([]),tail=useRef<THREE.Group>(null),head=useRef<THREE.Group>(null),collar=useRef<THREE.Mesh>(null),eyes=useRef<(THREE.Group|null)[]>([])
  const state=useRef({active:false,t:0,delay:.72,dir:1,exitPause:0,routeKey:'',points:route(sofa,before)})
  const tailGeo=useMemo(()=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(0,.02,-.045),new THREE.Vector3(.012,.062,-.102),new THREE.Vector3(.030,.092,-.178)]),14,.012,8,false),[])
  useFrame((_,dt)=>{
@@ -90,24 +105,25 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{reque
   else if(requested&&q.t<T.exit)q.t=Math.min(T.hold,q.t+dt)
   else q.t+=dt*q.dir*(requested?1:1.7)
   if(q.t<=0&&q.dir<0||q.t>=T.end){q.active=false;q.delay=.72;g.visible=false;onOccupied(false);return}
-  const v=sample(q.points,q.t),walk=Math.hypot(v.dx,v.dz)>.01||v.circle,resting=v.rest&&requested,prep=v.prep?Math.sin(Math.PI*v.u):0
+  const v=sample(q.points,q.t,sofa.rotation),walk=Math.hypot(v.dx,v.dz)>.01||v.circle,resting=v.rest&&requested,prep=v.prep?Math.sin(Math.PI*v.u):0
   g.visible=true;g.position.copy(v.p);if(walk&&!v.jump)g.position.y+=Math.abs(Math.sin(q.t*15))*.010;g.rotation.x=THREE.MathUtils.lerp(g.rotation.x,v.jump?-.23*Math.sin(2*Math.PI*v.u):0,Math.min(1,dt*12))
   const approach=q.points.find(w=>w.t===T.takeoff)!.p,landing=q.points.find(w=>w.t===T.land)!.p,baseAngle=Math.atan2(landing[0]-approach[0],landing[2]-approach[2])
-  if(v.circle)g.rotation.y=baseAngle+v.spin
+  if(v.circle)g.rotation.y=sofa.rotation*Math.PI/180+Math.PI-v.spin
   else if(walk||v.rest||v.prep){const angle=resting?Math.atan2(desk.x-v.p.x,desk.z-v.p.z)-1.69*lying.current:v.prep?baseAngle+(q.dir<0?Math.PI:0):v.rest?Math.atan2(approach[0]-v.p.x,approach[2]-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<.1||changed)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
 
   lying.current=THREE.MathUtils.lerp(lying.current,resting?1:0,Math.min(1,dt*6));const lie=lying.current
+  shapeFlex.current=THREE.MathUtils.lerp(shapeFlex.current,resting?1:v.circle?-.28:0,Math.min(1,dt*7));const bend=shapeFlex.current
   if(body.current)body.current.position.y=-.067*lie-.034*prep
-  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-(i%2===0?.88:.62)*Math.sin(Math.PI*v.u):v.prep?(i%2===0?-.45:.80)*prep:walk?Math.sin(phase)*.48:0,baseX=(i<2?-1:1)*(i%2===0?.052:.045),baseZ=i%2===0?.142:-.165,bent=blendCurl(baseX,baseZ,lie);leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.32:1.22)*lie,Math.min(1,dt*20));leg.rotation.y=bent.angle+(i<2?.24:-.24)*lie;leg.position.set(bent.x,.145-.065*lie-.032*prep+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0),bent.z)}
-  if(tail.current){const bent=blendCurl(0,-.24,lie);tail.current.position.set(bent.x,.175-.104*lie,bent.z);tail.current.rotation.set(-.87*lie,bent.angle-1.20*lie+Math.sin(q.t*17)*.32*(1-lie),0)}
-  if(head.current){const bent=blendCurl(0,.256,lie);head.current.position.set(bent.x,.252-.003*lie,bent.z);head.current.rotation.set(walk?Math.sin(q.t*15)*.035:.07*lie+.19*prep,bent.angle+.29*lie,.055*lie)}
-  if(collar.current){const bent=blendCurl(0,.223,lie);collar.current.position.set(bent.x,.217,bent.z);collar.current.rotation.set(1.08,bent.angle,0,'YXZ')}
+  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-(i%2===0?.88:.62)*Math.sin(Math.PI*v.u):v.prep?(i%2===0?-.45:.80)*prep:walk?Math.sin(phase)*.48:0,baseX=(i<2?-1:1)*(i%2===0?.052:.045),baseZ=i%2===0?.142:-.165,bent=blendCurl(baseX,baseZ,bend);leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.32:1.22)*lie,Math.min(1,dt*20));leg.rotation.y=bent.angle+(i<2?.24:-.24)*lie;leg.position.set(bent.x,.145-.065*lie-.032*prep+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0),bent.z)}
+  if(tail.current){const bent=blendCurl(0,-.24,bend);tail.current.position.set(bent.x,.175-.104*lie,bent.z);tail.current.rotation.set(-.87*lie,bent.angle-1.20*lie+Math.sin(q.t*17)*.32*(1-lie),0)}
+  if(head.current){const bent=blendCurl(0,.256,bend);head.current.position.set(bent.x,.252-.003*lie,bent.z);head.current.rotation.set(walk?Math.sin(q.t*15)*.035:.07*lie+.19*prep,bent.angle+.29*lie,.055*lie)}
+  if(collar.current){const bent=blendCurl(0,.223,bend);collar.current.position.set(bent.x,.217,bent.z);collar.current.rotation.set(1.08,bent.angle,0,'YXZ')}
   for(const eye of eyes.current)if(eye)eye.scale.y=1-.17*lie
 
  })
  return <group ref={root} visible={false} name="isabella-dapple-dachshund">
  <group ref={body}>
- <Skin sections={torso} seed={9} flex={lying}/>
+ <Skin sections={torso} seed={9} flex={shapeFlex}/>
  {/* The blue/grey collar is visible in the reference photographs. */}
  <mesh ref={collar} position={[0,.217,.223]} rotation={[1.08,0,0]}><torusGeometry args={[.061,.006,8,36]}/><meshStandardMaterial color="#4b656a" roughness={.9}/></mesh>
  <group ref={head} position={[0,.252,.256]}>
@@ -115,12 +131,12 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{reque
  <Coat position={[0,-.030,.114]} size={[.022,.019,.016]} color={nose}/>
  {[-1,1].map(side=><group key={side}>
  <Coat position={[side*.011,-.026,.127]} size={[.0045,.003,.0025]} color="#604b47"/>
- <group ref={e=>{eyes.current[side===-1?0:1]=e}} position={[side*.046,.013,.036]} rotation={[0,side*.68,0]}>
- <Coat position={[0,.022,-.008]} size={[.023,.012,.018]} color="#c4a482"/>
- <Coat position={[0,0,0]} size={[.0115,.0123,.014]} color="#514641"/>
- <Coat position={[side*.005,0,.005]} size={[.0084,.009,.010]} color="#9cb1b7"/>
- <Coat position={[side*.009,0,.009]} size={[.005,.006,.006]} color="#292c30"/>
- <Coat position={[side*.010,.004,.012]} size={[.0023,.0023,.0019]} color="#e8e3d9"/>
+ <group ref={e=>{eyes.current[side===-1?0:1]=e}} position={[side*.047,.012,.038]} rotation={[0,side*1.04,0]}>
+ {/* Thin almond-shaped surface decals, nested in the cheek instead of protruding spheres. */}
+ <mesh position={[0,0,.001]} scale={[1,.64,1]}><circleGeometry args={[.010,32]}/><meshStandardMaterial color="#5b4940" roughness={.75}/></mesh>
+ <mesh position={[0,0,.0016]} scale={[.92,1,1]}><circleGeometry args={[.0062,32]}/><meshStandardMaterial color="#778b91" roughness={.44}/></mesh>
+ <mesh position={[0,0,.0019]}><circleGeometry args={[.0037,24]}/><meshStandardMaterial color="#282a2b" roughness={.38}/></mesh>
+ <mesh position={[.0014,.0017,.0022]}><circleGeometry args={[.0011,12]}/><meshStandardMaterial color="#d4d9d6" roughness={.4}/></mesh>
  </group>
  <group position={[side*.052,.012,-.030]} rotation={[.16,0,side*.18]}>
  <Coat position={[side*.007,-.043,.004]} size={[.016,.066,.049]} pattern color="#ac9988" seed={side===1?22:31}/>
@@ -130,8 +146,7 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{reque
  </group>
  </group>
  {[-1,1].flatMap((side,i)=>[.142,-.165].map((z,j)=><group key={side+':'+z} ref={e=>{legs.current[i*2+j]=e}} position={[side*.052,.145,z]}>
- <Coat position={[0,-.045,0]} size={j===0?[.033,.059,.035]:[.026,.055,.030]} pattern color="#b49a82" seed={12+i*5+j}/>
- <Coat position={[0,-.101,.012]} size={j===0?[.031,.032,.040]:[.027,.030,.034]} color={tan}/>{[-.018,0,.018].map(x=><Coat key={x} position={[x,-.119,.043]} size={[.004,.005,.008]} color="#51423d"/>)}
+ <LegMesh front={j===0} seed={12+i*5+j}/>
  </group>))}
  <group ref={tail} position={[0,.175,-.24]}><mesh geometry={tailGeo} castShadow><meshStandardMaterial color="#ad9986" roughness={.85}/></mesh></group>
  </group>

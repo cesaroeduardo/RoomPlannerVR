@@ -70,3 +70,9 @@ Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle va
 - Animação do Poco: pausa de preparação, impulso agachado, arco que eleva as patas antes de cruzar a borda, duas voltas completas no assento e repouso. A descida avança para fora antes de perder altura. O Antes tem sofá em L marrom, chaise alongada junto à parede e próximo da mesa, e luminária original no canto da janela.
 - Moldura do Kandinsky: 1,60 × 0,80 m, textura em toda a área útil, sem distorcer o triângulo e com folga abaixo da tomada alta do ar-condicionado.
 - Em iPad e outros dispositivos touch, tela cheia usa um viewport fixo dentro do app, sem a interface nativa do Safari que pode fechar com gesto descendente. O botão e a tecla F alternam a vista; barras do navegador podem continuar visíveis.
+
+### Interações e toque
+- Clique/toque na porta da sala, em qualquer porta do armário, na Key Light, lâmpadas, TV ou monitor para alternar o estado. Os controles da UI compartilham o mesmo estado; em modo de edição o clique seleciona o móvel em vez de acioná-lo.
+- A persiana sobe acumulando lâminas junto ao trilho inferior, abre a inclinação antes de subir e gira para fechar somente ao terminar a descida. A luz natural acompanha a abertura real animada. As lâmpadas têm controles independentes.
+- Em telas touch e telas estreitas as vistas ficam em um menu e o painel abre como bottom sheet.
+- Poco: trajetória circular de 10,5 cm de raio com curvatura corporal durante as duas voltas; olhos incorporados, sobrancelhas na pigmentação do rosto, pernas em malha contínua e pés marrons. A interface X mostra a foto pública fornecida pelo perfil @cesaroeduardo apenas na área da conta e no compositor; o feed continua ilustrativo.

@@ -5,16 +5,18 @@ function draw(c:CanvasRenderingContext2D,text:string,x:number,y:number,size=15,c
 function line(c:CanvasRenderingContext2D,x1:number,y1:number,x2:number,y2:number,color=border){c.strokeStyle=color;c.lineWidth=1;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()}
 function rect(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number,fill:string,r=0){c.fillStyle=fill;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
 function tex(c:HTMLCanvasElement){const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t}
-export function makeTwitter(photo:HTMLImageElement){
+export function makeTwitter(photo:HTMLImageElement,avatar:HTMLImageElement){
  const cv=canvas(1280,720),c=cv.getContext('2d')!;rect(c,0,0,1280,720,'#000000')
+ const profile=(x:number,y:number,size:number)=>{c.save();c.beginPath();c.arc(x+size/2,y+size/2,size/2,0,Math.PI*2);c.clip();c.drawImage(avatar,x,y,size,size);c.restore()}
  // A neutral, illustrative X home timeline; never represents the user's real account.
  c.save();c.translate(130,15);c.strokeStyle=white;c.lineWidth=3.2;c.beginPath();c.moveTo(0,0);c.lineTo(23,27);c.moveTo(24,0);c.lineTo(0,27);c.stroke();c.restore()
  const menu=[['⌂','Página inicial'],['⌕','Explorar'],['♧','Notificações'],['✉','Mensagens'],['◌','Grok'],['▱','Itens salvos'],['◯','Perfil'],['···','Mais']]
  menu.forEach(([icon,label],i)=>{const y=82+i*48;draw(c,icon,130,y,25,white,true);draw(c,label,174,y,20,white,i===0)})
  rect(c,124,480,220,48,white,24);draw(c,'Postar',203,511,19,'#000',true)
+ profile(128,645,47);draw(c,'Duda',187,665,17,white,true);draw(c,'@cesaroeduardo',187,686,14,muted);draw(c,'···',328,671,18,white)
  line(c,366,0,366,720);line(c,914,0,914,720)
  draw(c,'Para você',461,35,16,white,true);draw(c,'Seguindo',719,35,16,muted,true);rect(c,474,48,58,4,blue,2);line(c,366,55,914,55)
- rect(c,385,78,45,45,'#535963',23);draw(c,'O que está acontecendo?',447,102,21,muted);draw(c,'▧    ◉    GIF    ☷    ☺',448,145,18,blue);rect(c,799,126,96,34,white,17);draw(c,'Postar',817,149,15,'#000',true);line(c,366,172,914,172)
+ profile(385,78,45);draw(c,'O que está acontecendo?',447,102,21,muted);draw(c,'▧    ◉    GIF    ☷    ☺',448,145,18,blue);rect(c,799,126,96,34,white,17);draw(c,'Postar',817,149,15,'#000',true);line(c,366,172,914,172)
  rect(c,384,188,44,44,'#415b70',22);draw(c,'Design & tecnologia',444,207,17,white,true);draw(c,'· Agora',672,207,15,muted);draw(c,'Inspiração para o próximo projeto.',444,233,17)
  c.save();c.beginPath();c.roundRect(444,253,447,242,13);c.clip();const a=447/242,pa=photo.width/photo.height;let sw=photo.width,sh=photo.height;if(pa>a)sw=sh*a;else sh=sw/a;c.drawImage(photo,(photo.width-sw)/2,(photo.height-sh)/2,sw,sh,444,253,447,242);c.restore()
  draw(c,'💬      ↻      ♡      ▥      ⤴',447,524,19,muted);line(c,366,546,914,546)

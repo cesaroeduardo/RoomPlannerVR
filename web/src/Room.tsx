@@ -7,6 +7,9 @@ import {Box,Furniture} from './Furniture'
 import HingedDoor from './HingedDoor'
 import BeforeFurniture from './BeforeFurniture'
 import OfficeDog from './OfficeDog'
+import {SceneInteractions,useInteractions,sceneClick} from './SceneInteractions'
+import type {SceneControl,SceneStates} from './sceneControls'
+import {advanceBlind,blindSlatDistance,blindTransmission,SLAT_COUNT,type BlindMotion} from './blindMotion'
 import {ROOM,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,moveChair,turnChair,normalize,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
 export type View='orbit'|'top'|'north'|'south'|'first'|'webcam'|'seat'
 export type LookMode='idle'|'pending'|'locked'|'fallback'
@@ -14,7 +17,7 @@ export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
 export type Cutaway='auto'|'all'|'none'
 export const xrStore=createXRStore({emulate:false,offerSession:false})
-export type SceneProps={keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blind:boolean,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
+export type SceneProps={controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
 const {width:W,length:L,notchX:N,notchZ:D,wall:T,ceiling:H,drop:B,door:DO,window:WI}=ROOM
 const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
@@ -25,38 +28,50 @@ function Floor(){
  const geom=useMemo(()=>{const shape=new THREE.Shape();shape.moveTo(0,0);shape.lineTo(N,0);shape.lineTo(N,D);shape.lineTo(W,D);shape.lineTo(W,L);shape.lineTo(0,L);shape.closePath();const g=new THREE.ShapeGeometry(shape);const pos=g.attributes.position;const uv=g.attributes.uv;for(let i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)/W,pos.getY(i)/L);g.rotateX(Math.PI/2);g.computeVertexNormals();return g},[])
  return <group><mesh geometry={geom} receiveShadow><meshStandardMaterial map={texture} color="#ffffff" side={THREE.DoubleSide} roughness={.55}/></mesh><Box p={[N/2,-.127,D/2]} s={[N,.25,D]} c="#77746e"/><Box p={[W/2,-.127,(L+D)/2]} s={[W,.25,L-D]} c="#77746e"/></group>
 }
-function Window({open,mode}:{open:boolean,mode:LightMode}){
+function Window({height,mode,motion,onToggle}:{height:number,mode:LightMode,motion:RefObject<BlindMotion>,onToggle?:()=>void}){
  const x=WI.x+WI.width/2,y=WI.bottom+WI.height/2
  const source=useTexture(import.meta.env.BASE_URL+'textures/window-real-panorama.jpg')
  const view=useMemo(()=>{const im=source.image as HTMLImageElement,cv=document.createElement('canvas');cv.width=1000;cv.height=904;const ctx=cv.getContext('2d')!,zoom=.78,sw=im.width*zoom,sh=im.height*zoom;ctx.drawImage(im,(im.width-sw)/2,(im.height-sh)*.66,sw,sh,0,0,cv.width,cv.height)
   if(mode!=='day'){const img=ctx.getImageData(0,0,cv.width,cv.height),d=img.data;for(let i=0;i<d.length;i+=4){const x=(i/4%cv.width)/cv.width,y=Math.floor(i/4/cv.width)/cv.height,r=d[i],g=d[i+1],b=d[i+2],l=.213*r+.715*g+.072*b,sky=Math.max(0,1-y/.34),warm=Math.max(0,1-x)*.38+.55;if(mode==='sunset'){d[i]=r*.93+warm*22+sky*12;d[i+1]=g*.79+warm*6;d[i+2]=b*.77+sky*7}else{const f=.115+sky*.085;d[i]=l*f*.75+2;d[i+1]=l*f*.93+6;d[i+2]=l*f*1.25+13;const sign=y>.75&&r>g*1.2&&r>b*1.25;if(sign){d[i]+=r*.11;d[i+1]+=g*.04}}}ctx.putImageData(img,0,0)}
   const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t},[source,mode])
  useEffect(()=>()=>view.dispose(),[view])
+ const slats=useRef<(THREE.Group|null)[]>([]),rail=useRef<THREE.Group>(null),cords=useRef<(THREE.Group|null)[]>([]),top=WI.bottom+WI.height-.028
+ const update=()=>{const m=motion.current,dist=blindSlatDistance(SLAT_COUNT-1,m.lift,WI.height);for(let i=0;i<SLAT_COUNT;i++){const group=slats.current[i];if(group){group.position.y=top-blindSlatDistance(i,m.lift,WI.height);group.rotation.x=m.tilt}}
+  if(rail.current)rail.current.position.y=top-dist-.026
+  for(const cord of cords.current)if(cord){cord.position.y=top-(dist+.026)/2;cord.scale.y=dist+.026}
+ }
+ useFrame((_,dt)=>{motion.current=advanceBlind(motion.current,height/100,dt);update()})
+ const click=(e:ThreeEvent<MouseEvent>)=>{if(!onToggle||e.delta>5)return;e.stopPropagation();onToggle()}
  return <group><Box p={[x,WI.bottom+.017,.012]} s={[WI.width+.04,.035,.16]} c="#b0aaa0" r={.003}/>
  <Box p={[x,y,-.12]} s={[WI.width,WI.height,.026]} c="#2a2a2b"/>
  <mesh position={[x,y,-.100]}><planeGeometry args={[WI.width-.07,WI.height-.07]}/><meshBasicMaterial map={view} toneMapped={false}/></mesh>
  {[-1,0,1].map(i=><Box key={i} p={[x+i*(WI.width/2-.016),y,-.068]} s={[.032,WI.height,.07]} c="#242629"/>)}
  {[-1,1].map(i=><Box key={i} p={[x,y+i*(WI.height/2-.018),-.068]} s={[WI.width,.036,.07]} c="#242629"/>)}
+ <group onClick={onToggle?click:undefined} name="Persiana interativa">
  <Box p={[x,WI.bottom+WI.height+.026,.035]} s={[WI.width+.09,.055,.07]} c="#18191a"/>
- {Array.from({length:25},(_,i)=><Box key={i} p={[x,WI.bottom+WI.height-.028-i*.054,.032]} s={[WI.width+.045,.009,.061]} c="#28292a" rot={[open?0:1.46,0,0]}/>)}
- {[-.70,.70].map(v=><Box key={v} p={[x+v,y,.072]} s={[.009,WI.height,.008]} c="#28292a"/>)}</group>
+ {Array.from({length:SLAT_COUNT},(_,i)=><group key={i} ref={g=>{slats.current[i]=g}} position={[x,top-blindSlatDistance(i,motion.current.lift,WI.height),.032]} rotation={[motion.current.tilt,0,0]}><Box p={[0,0,0]} s={[WI.width+.045,.009,.061]} c="#28292a"/></group>)}
+ <group ref={rail} position={[x,top-blindSlatDistance(SLAT_COUNT-1,motion.current.lift,WI.height)-.026,.032]}><Box p={[0,0,0]} s={[WI.width+.045,.023,.062]} c="#202122" r={.002}/></group>
+ {[-.70,.70].map((v,i)=><group key={v} ref={g=>{cords.current[i]=g}} position={[x+v,y,.072]}><Box p={[0,0,0]} s={[.004,1,.003]} c="#262729"/></group>)}
+ </group></group>
 }
 function Door({open}:{open:boolean}){
+ const scene=useInteractions()
  const x=DO.x,y=DO.height/2, z=L-.012
  return <group>
  {[DO.x,DO.x+DO.width].map(k=><Box key={k} p={[k,y,L-.01]} s={[.038,DO.height,.12]} c="#785539" surface="wood"/>)}
  <Box p={[DO.x+DO.width/2,DO.height,L-.01]} s={[DO.width+.053,.038,.12]} c="#785539" surface="wood"/>
- <HingedDoor name="room-door-hinge" position={[x,0,z]} angle={open?Math.PI/2:0} seconds={open?.56:.44}>
+ <HingedDoor name="room-door-hinge" position={[x,0,z]} angle={open?Math.PI/2:0} seconds={open?.56:.44}><group onClick={sceneClick(scene,'roomDoor')}>
  <Box p={[DO.width/2,.018+y,0]} s={[DO.width-.034,DO.height-.045,.043]} c="#a87445" r={.004} surface="wood"/>
  <Box p={[DO.width/2,.03+y,-.024]} s={[DO.width-.105,DO.height-.14,.006]} c="#b38354" surface="wood"/>
  <Box p={[DO.width-.12,1.02,-.043]} s={[.11,.025,.032]} c="#171717" r={.009}/>
  <Box p={[DO.width-.12,1.02,.043]} s={[.11,.025,.032]} c="#171717" r={.009}/>
- </HingedDoor></group>
+ </group></HingedDoor></group>
 }
 function Wall({side,children,visible}:{side:Side,children:ReactNode,visible:Record<Side,boolean>}){
  return <group visible={visible[side]}>{children}</group>
 }
-function Architecture({p,visible,ceiling}:{p:SceneProps,visible:Record<Side,boolean>,ceiling:boolean}){
+function Architecture({p,visible,ceiling,blindMotion}:{p:SceneProps,visible:Record<Side,boolean>,ceiling:boolean,blindMotion:RefObject<BlindMotion>}){
+ const scene=useInteractions()
  const c=palettes[p.palette], a=WI.x, b=a+WI.width, da=DO.x,db=da+DO.width
  return <group>
  <Floor/>
@@ -66,7 +81,7 @@ function Architecture({p,visible,ceiling}:{p:SceneProps,visible:Record<Side,bool
  <Box p={[(b+N+T)/2,H/2,-T/2]} s={[N+T-b,H,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
  <Box p={[(a+b)/2,WI.bottom/2,-T/2]} s={[WI.width,WI.bottom,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
  <Box p={[(a+b)/2,(WI.bottom+WI.height+H)/2,-T/2]} s={[WI.width,H-WI.bottom-WI.height,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
- <Window open={p.blind} mode={p.light}/>
+ <Window height={p.blindHeight} mode={p.light} motion={blindMotion} onToggle={!p.edit?p.onBlindToggle:undefined}/>
  <Box p={[(N+W+T)/2,H/2,D-T/2]} s={[W+T-N,H,T]} c={c.wall} surface={p.palette==='project'?'concrete':'paint'}/>
  </Wall>
  <Wall side="Leste" visible={visible}>
@@ -86,13 +101,14 @@ function Architecture({p,visible,ceiling}:{p:SceneProps,visible:Record<Side,bool
  <Box p={[N/2,B+.025,(.15+D)/2]} s={[N-.3,.05,D-.15]} c={c.ceil} surface="paint"/>
  <Box p={[W/2,B+.025,(D+L-.15)/2]} s={[W-.3,.05,L-D-.15]} c={c.ceil} surface="paint"/>
  </group>
- {ceiling&&p.view!=='top'&&<Box p={[ROOM.light.x,B-.014,ROOM.light.z]} s={[.42,.025,.42]} c="#f5e9d2" em={p.light==='night'?2.6:1.2} r={.005}/>}
+ {ceiling&&p.view!=='top'&&<group onClick={sceneClick(scene,'ceiling')}><Box p={[ROOM.light.x,B-.014,ROOM.light.z]} s={[.42,.025,.42]} c={scene.state.ceiling?'#f5e9d2':'#d4d2cf'} em={scene.state.ceiling?(p.light==='night'?2.6:1.2):0} r={.005}/></group>}
  </group>
 }
 const colors={day:{ambient:1.1,sun:2.6,color:'#fff9e9',warm:.25},sunset:{ambient:.9,sun:1.7,color:'#ffe0b8',warm:.65},night:{ambient:.48,sun:.12,color:'#a8bbdb',warm:1.05}}
-function Lighting({mode}:{mode:LightMode}){
- const q=colors[mode]
- return <><ambientLight color="#f2eee5" intensity={mode==='night'?.30:.68}/><hemisphereLight color="#e4e8f5" groundColor="#8c7e68" intensity={q.ambient}/><directionalLight position={[3,3,4]} intensity={mode==='night'?.18:.42} color="#f4e8d7"/><directionalLight position={[.85,3.6,-1.8]} intensity={q.sun} color={q.color} castShadow shadow-mapSize={[1024,1024]} shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5} shadow-normalBias={.025}/><pointLight position={[ROOM.light.x,2.45,ROOM.light.z]} intensity={mode==='night'?8:4} distance={5} decay={2} color="#ffe1b4"/></>
+function Lighting({mode,blindMotion}:{mode:LightMode,blindMotion:RefObject<BlindMotion>}){
+ const scene=useInteractions(),q=colors[mode],ambient=useRef<THREE.AmbientLight>(null),hemisphere=useRef<THREE.HemisphereLight>(null),sun=useRef<THREE.DirectionalLight>(null),fill=useRef<THREE.DirectionalLight>(null)
+ useFrame(()=>{const t=blindTransmission(blindMotion.current.lift,blindMotion.current.tilt),night=mode==='night';if(ambient.current)ambient.current.intensity=night?.20+.10*t:.24+.44*t;if(hemisphere.current)hemisphere.current.intensity=q.ambient*(.30+.70*t);if(sun.current)sun.current.intensity=q.sun*t;if(fill.current)fill.current.intensity=(night?.18:.42)*(.45+.55*t)})
+ return <><ambientLight ref={ambient} color="#f2eee5" intensity={mode==='night'?.30:.68}/><hemisphereLight ref={hemisphere} color="#e4e8f5" groundColor="#8c7e68" intensity={q.ambient}/><directionalLight ref={fill} position={[3,3,4]} intensity={mode==='night'?.18:.42} color="#f4e8d7"/><directionalLight ref={sun} position={[.85,3.6,-1.8]} intensity={q.sun} color={q.color} castShadow shadow-mapSize={[1024,1024]} shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5} shadow-normalBias={.025}/><pointLight position={[ROOM.light.x,2.45,ROOM.light.z]} intensity={scene.state.ceiling?(mode==='night'?8:4):0} distance={5} decay={2} color="#ffe1b4"/></>
 }
 function Label({p,text,kind='dimension'}:{p:Vec,text:string,kind?:string}){
  return <Html position={p} center zIndexRange={[20,0]} style={{pointerEvents:'none'}}><div className={'scene-tag '+kind}>{text}</div></Html>
@@ -222,6 +238,7 @@ function World(p:SceneProps){
  const [dragging,setDragging]=useState(false),xr=useXR(s=>s.session)
  const [dogInside,setDogInside]=useState(false)
  const seat=useRef<Pose>({...p.layout.chair})
+ const blindMotion=useRef<BlindMotion>({lift:p.blindHeight/100,tilt:p.blindHeight===0?1.46:0})
  const onDogOccupied=(v:boolean)=>{setDogInside(v);p.onDogOccupied(v)}
  const [hidden,setHidden]=useState({Norte:true,Sul:false,Oeste:false,Leste:true})
  const [roof,setRoof]=useState(false)
@@ -234,7 +251,7 @@ function World(p:SceneProps){
  if(p.view==='top'&&!xr)Object.assign(visible,{Norte:true,Sul:true,Oeste:true,Leste:true})
  // Manual cutaway hides all walls, except when entering VR or first person.
  const showRoof=!!xr||(p.view!=='top'&&(none||(!all&&roof)))
- return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging} layout={p.layout} height={p.height} onLookMode={p.onLookMode} seat={seat}/><Lighting mode={p.light}/><Architecture p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
+ return <><VRRig/><CameraRig key={p.view} view={p.view} dragging={dragging} layout={p.layout} height={p.height} onLookMode={p.onLookMode} seat={seat}/><Lighting mode={p.light} blindMotion={blindMotion}/><Architecture blindMotion={blindMotion} p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
  {p.palette==='original'?<BeforeFurniture light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/>)}
  <OfficeDog requested={p.door} sofa={p.palette==='original'?{x:1.90,z:3.00,rotation:0}:p.layout.sofa} desk={p.palette==='original'?{x:2.425,z:1.6134,rotation:270}:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>
  {!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
@@ -242,4 +259,4 @@ function World(p:SceneProps){
  {!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}
  </>
 }
-export default function Room(p:SceneProps){return <XR store={xrStore}><World {...p}/></XR>}
+export default function Room(p:SceneProps){return <SceneInteractions.Provider value={{state:p.controls,enabled:!p.edit,toggle:p.toggleControl}}><XR store={xrStore}><World {...p}/></XR></SceneInteractions.Provider>}
