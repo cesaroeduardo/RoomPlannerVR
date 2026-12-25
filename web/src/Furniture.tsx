@@ -299,17 +299,17 @@ export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLig
  <ProKeyboard p={[-.10,height+.012,.17]}/>
  <ProMouse p={[.31,height+.012,.18]}/>
  {/* Low monitor riser, with separate feet and model-specific stands. */}
- <Box p={[.075,height+.066,-.23]} s={[1.12,.035,.25]} c="#353331" r={.009} surface="wood"/>
- {[-.44,.58].map(x=><Box key={x} p={[x,height+.027,-.23]} s={[.075,.054,.22]} c="#262626" r={.005} surface="metal"/>)}
- <Monitor p={[-.20,height+.3475,-.245]} w={.556} h={.325} model="alienware"/>
- <group name="webcam" position={[-.20,height+.533,-.234]}>
+ <Box p={[.075,height+.096,-.23]} s={[1.12,.035,.25]} c="#4c4d50" r={.009} surface="metal"/>
+ {[-.44,.58].map(x=><Box key={x} p={[x,height+.042,-.23]} s={[.075,.084,.22]} c="#424347" r={.005} surface="metal"/>)}
+ <Monitor p={[-.20,height+.3775,-.245]} w={.556} h={.325} model="alienware"/>
+ <group name="webcam" position={[-.20,height+.563,-.234]}>
  <Box p={[0,-.019,-.006]} s={[.037,.027,.035]} c="#202123" r={.004}/>
  <RoundedPanel position={[0,0,0]} width={.082} height={.034} depth={.031} radius={.010} color="#232426"/>
  <Cylinder p={[0,0,.017]} top={.011} bottom={.011} h={.004} c="#100f12" rot={[Math.PI/2,0,0]}/>
  <Sphere p={[0,0,.020]} s={[.0065,.0065,.0025]} c="#323e4d"/>
  <Sphere p={[.026,.005,.016]} s={[.0015,.0015,.001]} c="#adadaf"/>
  </group>
- <Monitor p={[.32,height+.475,-.22]} w={.350} h={.579} angle={-.15} model="benq"/>
+ <Monitor p={[.32,height+.505,-.22]} w={.350} h={.579} angle={-.15} model="benq"/>
  <MacBookDock height={height}/>
  <Tablet height={height}/><DeskControl height={height} onHeight={onHeight}/><KeyLight height={height} p={[-.20,0,-.295]} on={keyLightOn} brightness={keyLightBrightness} temperature={keyLightTemperature}/><Microphone height={height}/>
  </group>

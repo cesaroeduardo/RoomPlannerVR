@@ -1,4 +1,4 @@
-import {useMemo,useRef} from 'react'
+import {useMemo,useRef,type RefObject} from 'react'
 import {useFrame} from '@react-three/fiber'
 import * as THREE from 'three'
 import type {Pose,Vec} from './geometry'
@@ -23,16 +23,23 @@ function Coat({position,size,pattern=false,color=fawn,seed=4}:{position:Vec,size
  return <mesh position={position} scale={size} geometry={geometry} castShadow receiveShadow><meshStandardMaterial color={pattern?'#ffffff':color} vertexColors={pattern} roughness={.83}/></mesh>
 }
 type Section=[number,number,number,number] // z, center y, horizontal radius, vertical radius
-function Skin({sections,position=[0,0,0],head=false,color=fawn,seed=3}:{sections:Section[],position?:Vec,head?:boolean,color?:string,seed?:number}){
+// Bend the longitudinal spine into a C, preserving the original skin and coat.
+function curled(x:number,z:number){const radius=.155,theta=z/radius;return {x:radius*(1-Math.cos(theta))+x*Math.cos(theta)-.075,z:radius*Math.sin(theta)-x*Math.sin(theta),angle:theta}}
+function blendCurl(x:number,z:number,amount:number){const q=curled(x,z),m=THREE.MathUtils.lerp;return {x:m(x,q.x,amount),z:m(z,q.z,amount),angle:q.angle*amount}}
+function Skin({sections,position=[0,0,0],head=false,color=fawn,seed=3,flex}:{sections:Section[],position?:Vec,head?:boolean,color?:string,seed?:number,flex?:RefObject<number>}){
+ const mesh=useRef<THREE.Mesh>(null)
  const geometry=useMemo(()=>{const vertices:number[]=[],indices:number[]=[],rows=84,sides=42
   const cat=(a:number,b:number,c:number,d:number,t:number)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t)
   for(let j=0;j<=rows;j++){const f=j/rows*(sections.length-1),i=Math.min(sections.length-2,Math.floor(f)),t=f-i;const sec=sections[i],next=sections[i+1],prev=sections[Math.max(0,i-1)],after=sections[Math.min(sections.length-1,i+2)];const q=sec.map((v,k)=>cat(prev[k],v,next[k],after[k],t));for(let k=0;k<=sides;k++){const a=k/sides*Math.PI*2;vertices.push(Math.max(.001,q[2])*Math.cos(a),q[1]+Math.max(.001,q[3])*Math.sin(a),q[0]);if(j<rows&&k<sides){const n=j*(sides+1)+k,m=n+sides+1;indices.push(n,n+1,m,n+1,m+1,m)}}}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();return coatColors(g,color,seed,head,true)
- },[sections,head,color,seed])
- return <mesh position={position} geometry={geometry} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.82}/></mesh>
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();coatColors(g,color,seed,head,true)
+  if(flex){const bent=g.clone(),p=bent.attributes.position;for(let i=0;i<p.count;i++){const q=curled(p.getX(i),p.getZ(i));p.setXYZ(i,q.x,p.getY(i),q.z)}bent.computeVertexNormals();g.morphAttributes.position=[bent.attributes.position];g.morphAttributes.normal=[bent.attributes.normal]}
+  return g
+ },[sections,head,color,seed,flex])
+ useFrame(()=>{if(flex&&mesh.current?.morphTargetInfluences)mesh.current.morphTargetInfluences[0]=flex.current})
+ return <mesh ref={mesh} position={position} geometry={geometry} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.82}/></mesh>
 }
 const torso:Section[]=[[-.272,.155,.006,.006],[-.238,.155,.054,.062],[-.184,.163,.079,.079],[-.09,.163,.085,.080],[.027,.166,.082,.074],[.128,.174,.087,.094],[.194,.193,.071,.083],[.238,.216,.057,.062],[.273,.246,.033,.035],[.281,.247,.003,.003]]
-const skull:Section[]=[[-.075,.005,.004,.004],[-.056,.013,.044,.054],[-.015,.012,.061,.066],[.025,-.002,.052,.053],[.058,-.021,.044,.035],[.091,-.028,.036,.028],[.139,-.031,.028,.024],[.153,-.030,.020,.018],[.16,-.03,.003,.003]]
+const skull:Section[]=[[-.075,.005,.004,.004],[-.056,.013,.044,.054],[-.015,.012,.061,.066],[.025,-.002,.052,.053],[.058,-.021,.044,.035],[.076,-.028,.036,.028],[.106,-.031,.028,.024],[.119,-.030,.020,.018],[.124,-.03,.003,.003]]
 type Waypoint={t:number,p:Vec}
 const front=(p:Pose,d:number,y=0):Vec=>[p.x+Math.sin(p.rotation*Math.PI/180)*d,y,p.z+Math.cos(p.rotation*Math.PI/180)*d]
 function route(sofa:Pose,before:boolean):Waypoint[]{
@@ -55,38 +62,46 @@ function sample(points:Waypoint[],t:number){
 
 }
 export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{requested:boolean,sofa:Pose,desk:Pose,before:boolean,onOccupied:(v:boolean)=>void}){
- const root=useRef<THREE.Group>(null),body=useRef<THREE.Group>(null),lying=useRef(0),legs=useRef<(THREE.Group|null)[]>([]),tail=useRef<THREE.Group>(null),head=useRef<THREE.Group>(null)
- const state=useRef({active:false,t:0,delay:.72,dir:1,points:route(sofa,before)})
+ const root=useRef<THREE.Group>(null),body=useRef<THREE.Group>(null),lying=useRef(0),legs=useRef<(THREE.Group|null)[]>([]),tail=useRef<THREE.Group>(null),head=useRef<THREE.Group>(null),collar=useRef<THREE.Mesh>(null),eyes=useRef<(THREE.Group|null)[]>([])
+ const state=useRef({active:false,t:0,delay:.72,dir:1,exitPause:0,points:route(sofa,before)})
  const tailGeo=useMemo(()=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(0,.02,-.045),new THREE.Vector3(0,.066,-.095),new THREE.Vector3(0,.10,-.135)]),14,.012,8,false),[])
  useFrame((_,dt)=>{
   const q=state.current,g=root.current;if(!g)return;dt=Math.min(dt,.08)
-  if(!q.active){g.visible=false;if(!requested){q.delay=.72;return}q.delay-=dt;if(q.delay>0)return;q.active=true;q.t=0;q.dir=1;q.points=route(sofa,before);onOccupied(true)}
-  if(!requested){if(q.t>=6.65&&q.t<9.5)q.t=9.5;q.dir=q.t<6.65?-1:1}
-  else q.dir=1
+  if(!q.active){g.visible=false;if(!requested){q.delay=.72;return}q.delay-=dt;if(q.delay>0)return;q.active=true;q.t=0;q.dir=1;q.exitPause=0;q.points=route(sofa,before);onOccupied(true)}
+  if(!requested){
+   // Uncurl and lift the head before jumping down, rather than sliding off the sofa.
+   if(q.t>=6.65&&q.t<9.5){q.t=9.5;q.exitPause=.85;q.dir=1}
+   q.dir=q.t<6.65?-1:1
+  }
+  else {q.dir=1;if(q.exitPause>0){q.exitPause=0;q.t=8.7}}
   // Stay on the sofa indefinitely while the door remains open.
-  if(requested&&q.t<9.5)q.t=Math.min(8.7,q.t+dt)
+  if(q.exitPause>0)q.exitPause=Math.max(0,q.exitPause-dt)
+  else if(requested&&q.t<9.5)q.t=Math.min(8.7,q.t+dt)
   else q.t+=dt*q.dir*(requested?1:1.7)
   if(q.t<=0&&q.dir<0||q.t>=16){q.active=false;q.delay=.72;g.visible=false;onOccupied(false);return}
-  const v=sample(q.points,q.t),walk=Math.hypot(v.dx,v.dz)>.01
+  const v=sample(q.points,q.t),walk=Math.hypot(v.dx,v.dz)>.01,resting=v.rest&&requested
   g.visible=true;g.position.copy(v.p);if(walk&&!v.jump)g.position.y+=Math.abs(Math.sin(q.t*15))*.012;g.rotation.x=THREE.MathUtils.lerp(g.rotation.x,v.jump?Math.sin(Math.PI*v.u)*-.18:0,Math.min(1,dt*12))
-  if(walk||v.rest){const angle=v.rest?Math.atan2(desk.x-v.p.x,desk.z-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<.1)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
-  lying.current=THREE.MathUtils.lerp(lying.current,v.rest?1:0,Math.min(1,dt*6));const lie=lying.current
-  if(body.current)body.current.position.y=-.075*lie
-  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-.65*Math.sin(Math.PI*v.u):walk?Math.sin(phase)*.48:0;leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.15:1.1)*lie,Math.min(1,dt*20));leg.position.y=.145-.075*lie+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0)}
-  if(tail.current){tail.current.rotation.y=Math.sin(q.t*17)*.32*(1-lie);tail.current.position.y=.175-.075*lie}
-  if(head.current)head.current.rotation.x=walk?Math.sin(q.t*15)*.035:-.09
+  if(walk||v.rest){const angle=resting?Math.atan2(desk.x-v.p.x,desk.z-v.p.z)-2.22*lying.current:v.rest?Math.atan2(q.points[7].p[0]-v.p.x,q.points[7].p[2]-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<.1)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
+  lying.current=THREE.MathUtils.lerp(lying.current,resting?1:0,Math.min(1,dt*6));const lie=lying.current
+  if(body.current)body.current.position.y=-.077*lie
+  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-.65*Math.sin(Math.PI*v.u):walk?Math.sin(phase)*.48:0,baseX=i<2?-.052:.052,baseZ=i%2===0?.142:-.165,bent=blendCurl(baseX,baseZ,lie);leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.32:1.22)*lie,Math.min(1,dt*20));leg.rotation.y=bent.angle;leg.position.set(bent.x,.145-.081*lie+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0),bent.z)}
+  if(tail.current){const bent=blendCurl(0,-.24,lie);tail.current.position.set(bent.x,.175-.089*lie,bent.z);tail.current.rotation.set(-.65*lie,bent.angle-1.12*lie+Math.sin(q.t*17)*.32*(1-lie),0)}
+  if(head.current){const bent=blendCurl(0,.256,lie);head.current.position.set(bent.x,.252-.074*lie,bent.z);head.current.rotation.set(walk?Math.sin(q.t*15)*.035:.32*lie,bent.angle+.58*lie,.22*lie)}
+  if(collar.current){const bent=blendCurl(0,.223,lie);collar.current.position.set(bent.x,.217-.045*lie,bent.z);collar.current.rotation.set(1.08,bent.angle,0,'YXZ')}
+  for(const eye of eyes.current)if(eye)eye.scale.y=1-.88*lie
+
  })
  return <group ref={root} visible={false} name="isabella-dapple-dachshund">
  <group ref={body}>
- <Skin sections={torso} seed={9}/>
+ <Skin sections={torso} seed={9} flex={lying}/>
  {/* The blue/grey collar is visible in the reference photographs. */}
- <mesh position={[0,.217,.223]} rotation={[1.08,0,0]}><torusGeometry args={[.061,.006,8,36]}/><meshStandardMaterial color="#4b656a" roughness={.9}/></mesh>
+ <mesh ref={collar} position={[0,.217,.223]} rotation={[1.08,0,0]}><torusGeometry args={[.061,.006,8,36]}/><meshStandardMaterial color="#4b656a" roughness={.9}/></mesh>
  <group ref={head} position={[0,.252,.256]}>
  <Skin sections={skull} color="#b4a396" seed={18} head/>
- <Coat position={[0,-.030,.147]} size={[.026,.023,.021]} color={nose}/>
+ <Coat position={[0,-.030,.114]} size={[.022,.019,.016]} color={nose}/>
  {[-1,1].map(side=><group key={side}>
- <Coat position={[side*.014,-.026,.164]} size={[.006,.004,.003]} color="#604b47"/>
- <group position={[side*.046,.013,.036]} rotation={[0,side*.68,0]}>
+ <Coat position={[side*.011,-.026,.127]} size={[.0045,.003,.0025]} color="#604b47"/>
+ <group ref={e=>{eyes.current[side===-1?0:1]=e}} position={[side*.046,.013,.036]} rotation={[0,side*.68,0]}>
  <Coat position={[0,.022,-.008]} size={[.023,.012,.018]} color="#c4a482"/>
  <Coat position={[0,0,0]} size={[.0115,.0123,.014]} color="#514641"/>
  <Coat position={[side*.005,0,.005]} size={[.0084,.009,.010]} color="#9cb1b7"/>

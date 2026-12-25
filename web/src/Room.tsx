@@ -186,7 +186,7 @@ function localPoint(p:Pose,x:number,y:number,z:number):Vec{
 }
 function WebcamAim({layout,height}:{layout:Layout,height:number}){
  const {camera}=useThree()
- useFrame(()=>{camera.position.set(...localPoint(layout.desk,-.20,height+.533,-.194));camera.lookAt(layout.chair.x,1.25,layout.chair.z)})
+ useFrame(()=>{camera.position.set(...localPoint(layout.desk,-.20,height+.563,-.194));camera.lookAt(layout.chair.x,1.25,layout.chair.z)})
  return null
 }
 function SeatRig({layout,seat,height}:{layout:Layout,seat:RefObject<Pose>,height:number}){
@@ -213,7 +213,7 @@ function CameraRig({view,dragging,layout,height,onLookMode,seat}:{view:View,drag
 
  if(view==='top')return <><OrthographicCamera makeDefault position={[W/2,10,L/2]} up={[0,0,-1]} zoom={Math.min(size.width/4.5,size.height/6.5)} near={.01} far={50}/><OrbitControls key="top" target={[W/2,0,L/2]} enabled={!xr} enableRotate={false} enablePan={!dragging} enableZoom={!dragging} minZoom={55} maxZoom={350}/></>
  if(view==='first')return <><PerspectiveCamera makeDefault position={[1.35,1.65,4.02]} fov={74} near={.035} far={100}/>{!xr&&<FirstPerson onLookMode={onLookMode}/>}</>
- if(view==='webcam')return <><PerspectiveCamera makeDefault position={localPoint(layout.desk,-.20,height+.533,-.194)} fov={65} near={.025} far={50}/>{!xr&&<WebcamAim layout={layout} height={height}/>}</>
+ if(view==='webcam')return <><PerspectiveCamera makeDefault position={localPoint(layout.desk,-.20,height+.563,-.194)} fov={65} near={.025} far={50}/>{!xr&&<WebcamAim layout={layout} height={height}/>}</>
  if(view==='seat')return <SeatRig layout={layout} seat={seat} height={height}/>
  const v=views[view]
  return <><PerspectiveCamera makeDefault position={v.pos} fov={view==='orbit'?Math.min(78,46*Math.max(1,1.05/(size.width/size.height))):73} near={.03} far={100}/><OrbitControls key={view} target={v.target} enabled={!dragging&&!xr} enableDamping dampingFactor={.08} minDistance={.15} maxDistance={20} maxPolarAngle={Math.PI/2-.005}/></>
