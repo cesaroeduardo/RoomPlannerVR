@@ -20,7 +20,9 @@ type Waypoint={t:number,p:Vec}
 const front=(p:Pose,d:number,y=0):Vec=>[p.x+Math.sin(p.rotation*Math.PI/180)*d,y,p.z+Math.cos(p.rotation*Math.PI/180)*d]
 function route(sofa:Pose,before:boolean):Waypoint[]{
  const edge=before?.42:.56,seat=before?.445:.44
- const close=front(sofa,edge),on=front(sofa,.07,seat)
+ const corner=before?-.29:-.58,a=sofa.rotation*Math.PI/180
+ const shift=(p:Vec):Vec=>[p[0]+Math.cos(a)*corner,p[1],p[2]-Math.sin(a)*corner]
+ const close=shift(front(sofa,edge)),on=shift(front(sofa,.045,seat))
  return [{t:0,p:[.49,0,5.18]},{t:1.5,p:[.49,0,4.42]},{t:3.0,p:[.94,0,3.57]},{t:4.5,p:[1.38,0,2.94]},{t:6,p:close},{t:6.65,p:on},{t:9.5,p:on},{t:10.15,p:close},{t:11.8,p:[1.38,0,2.94]},{t:13.1,p:[.94,0,3.57]},{t:14.5,p:[.49,0,4.42]},{t:16,p:[.49,0,5.18]}]
 }
 function sample(points:Waypoint[],t:number){
@@ -35,25 +37,30 @@ function sample(points:Waypoint[],t:number){
  return {p,dx,dz,jump,rest,u}
 
 }
-export default function OfficeDog({requested,sofa,before,onOccupied}:{requested:boolean,sofa:Pose,before:boolean,onOccupied:(v:boolean)=>void}){
- const root=useRef<THREE.Group>(null),legs=useRef<(THREE.Group|null)[]>([]),tail=useRef<THREE.Group>(null),head=useRef<THREE.Group>(null)
+export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{requested:boolean,sofa:Pose,desk:Pose,before:boolean,onOccupied:(v:boolean)=>void}){
+ const root=useRef<THREE.Group>(null),body=useRef<THREE.Group>(null),lying=useRef(0),legs=useRef<(THREE.Group|null)[]>([]),tail=useRef<THREE.Group>(null),head=useRef<THREE.Group>(null)
  const state=useRef({active:false,t:0,delay:.72,dir:1,points:route(sofa,before)})
  const tailGeo=useMemo(()=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(0,.02,-.045),new THREE.Vector3(0,.066,-.095),new THREE.Vector3(0,.10,-.135)]),14,.012,8,false),[])
  useFrame((_,dt)=>{
   const q=state.current,g=root.current;if(!g)return;dt=Math.min(dt,.08)
   if(!q.active){g.visible=false;if(!requested){q.delay=.72;return}q.delay-=dt;if(q.delay>0)return;q.active=true;q.t=0;q.dir=1;q.points=route(sofa,before);onOccupied(true)}
-  if(!requested)q.dir=q.t<8.0?-1:1
+  if(!requested){if(q.t>=6.65&&q.t<9.5)q.t=9.5;q.dir=q.t<6.65?-1:1}
   else q.dir=1
-  q.t+=dt*q.dir*(requested?1:1.7)
-  if(q.t<=0&&q.dir<0||q.t>=16){q.active=false;q.delay=7;g.visible=false;onOccupied(false);return}
+  // Stay on the sofa indefinitely while the door remains open.
+  if(requested&&q.t<9.5)q.t=Math.min(8.7,q.t+dt)
+  else q.t+=dt*q.dir*(requested?1:1.7)
+  if(q.t<=0&&q.dir<0||q.t>=16){q.active=false;q.delay=.72;g.visible=false;onOccupied(false);return}
   const v=sample(q.points,q.t),walk=Math.hypot(v.dx,v.dz)>.01
   g.visible=true;g.position.copy(v.p);if(walk&&!v.jump)g.position.y+=Math.abs(Math.sin(q.t*15))*.012;g.rotation.x=THREE.MathUtils.lerp(g.rotation.x,v.jump?Math.sin(Math.PI*v.u)*-.18:0,Math.min(1,dt*12))
-  if(walk){const angle=Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<.1)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*12)}
-  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-.65*Math.sin(Math.PI*v.u):walk?Math.sin(phase)*.48:0;leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle,Math.min(1,dt*20));leg.position.y=.145+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0)}
-  if(tail.current)tail.current.rotation.y=Math.sin(q.t*17)*.32
+  if(walk||v.rest){const angle=v.rest?Math.atan2(desk.x-v.p.x,desk.z-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<.1)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
+  lying.current=THREE.MathUtils.lerp(lying.current,v.rest?1:0,Math.min(1,dt*6));const lie=lying.current
+  if(body.current)body.current.position.y=-.075*lie
+  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-.65*Math.sin(Math.PI*v.u):walk?Math.sin(phase)*.48:0;leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.15:1.1)*lie,Math.min(1,dt*20));leg.position.y=.145-.075*lie+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0)}
+  if(tail.current){tail.current.rotation.y=Math.sin(q.t*17)*.32*(1-lie);tail.current.position.y=.175-.075*lie}
   if(head.current)head.current.rotation.x=walk?Math.sin(q.t*15)*.035:-.09
  })
  return <group ref={root} visible={false} name="isabella-dapple-dachshund">
+ <group ref={body}>
  <Coat position={[0,.165,-.035]} size={[.080,.083,.222]} pattern/>
  <Coat position={[0,.155,.145]} size={[.083,.088,.112]} pattern/>
  <Coat position={[0,.142,-.185]} size={[.078,.074,.085]} pattern/>
@@ -67,6 +74,7 @@ export default function OfficeDog({requested,sofa,before,onOccupied}:{requested:
  <Coat position={[side*.055,.010,.051]} size={[.003,.003,.003]} color="#f5ecde"/>
  <group position={[side*.055,-.008,-.020]} rotation={[.20,0,side*.09]}><Coat position={[side*.007,-.058,.01]} size={[.022,.082,.047]} color="#a88b72"/><Coat position={[side*.013,-.071,.012]} size={[.015,.060,.033]} color="#cfb39a"/></group>
  </group>)}
+ </group>
  </group>
  {[-1,1].flatMap((side,i)=>[.142,-.165].map((z,j)=><group key={side+':'+z} ref={e=>{legs.current[i*2+j]=e}} position={[side*.052,.145,z]}>
  <Coat position={[0,-.045,0]} size={[.034,.061,.035]} color={tan}/>
