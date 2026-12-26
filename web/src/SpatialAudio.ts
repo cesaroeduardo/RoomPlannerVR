@@ -1,5 +1,6 @@
+import {createMechanicalAudio,type MechanicalAudio} from './MechanicalAudio'
 /** An audio graph for the user's own audio file. No remote media is loaded. */
-export type SpatialAudioGraph={context:AudioContext,panner:PannerNode,master:GainNode,dispose:()=>void}
+export type SpatialAudioGraph={context:AudioContext,panner:PannerNode,master:GainNode,mechanical:MechanicalAudio,dispose:()=>void}
 
 export function createSpatialAudio(audio:HTMLAudioElement,volume:number):SpatialAudioGraph{
  const Context=window.AudioContext??(window as Window&{webkitAudioContext?:typeof AudioContext}).webkitAudioContext
@@ -31,7 +32,9 @@ export function createSpatialAudio(audio:HTMLAudioElement,volume:number):Spatial
  panner.connect(dry).connect(master)
  panner.connect(convolver).connect(wet).connect(master)
  master.connect(context.destination)
- return {context,panner,master,dispose:()=>{source.disconnect();panner.disconnect();dry.disconnect();convolver.disconnect();wet.disconnect();master.disconnect();void context.close().catch(()=>{})}}
+ const mechanicalReverb=context.createConvolver();mechanicalReverb.buffer=impulse
+ const mechanical=createMechanicalAudio(context,mechanicalReverb)
+ return {context,panner,master,mechanical,dispose:()=>{mechanical.dispose();mechanicalReverb.disconnect();source.disconnect();panner.disconnect();dry.disconnect();convolver.disconnect();wet.disconnect();master.disconnect();void context.close().catch(()=>{})}}
 }
 
 /** All audio bytes stay on this device in browser storage. */

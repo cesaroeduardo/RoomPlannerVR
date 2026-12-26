@@ -31,7 +31,7 @@ function Floor(){
  const geom=useMemo(()=>{const shape=new THREE.Shape();shape.moveTo(0,0);shape.lineTo(N,0);shape.lineTo(N,D);shape.lineTo(W,D);shape.lineTo(W,L);shape.lineTo(0,L);shape.closePath();const g=new THREE.ShapeGeometry(shape);const pos=g.attributes.position;const uv=g.attributes.uv;for(let i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)/W,pos.getY(i)/L);g.rotateX(Math.PI/2);g.computeVertexNormals();return g},[])
  return <group><mesh geometry={geom} receiveShadow><meshStandardMaterial map={texture} color="#ffffff" side={THREE.DoubleSide} roughness={.55}/></mesh><Box p={[N/2,-.127,D/2]} s={[N,.25,D]} c="#77746e"/><Box p={[W/2,-.127,(L+D)/2]} s={[W,.25,L-D]} c="#77746e"/></group>
 }
-function Window({height,mode,motion,onToggle}:{height:number,mode:LightMode,motion:RefObject<BlindMotion>,onToggle?:()=>void}){
+function Window({height,mode,motion,onToggle,audio}:{height:number,mode:LightMode,motion:RefObject<BlindMotion>,onToggle?:()=>void,audio:RefObject<SpatialAudioGraph|null>}){
  const x=WI.x+WI.width/2,y=WI.bottom+WI.height/2
  const source=useTexture(import.meta.env.BASE_URL+'textures/window-real-panorama.jpg')
  const view=useMemo(()=>{const im=source.image as HTMLImageElement,cv=document.createElement('canvas');cv.width=1000;cv.height=904;const ctx=cv.getContext('2d')!,zoom=.78,sw=im.width*zoom,sh=im.height*zoom;ctx.drawImage(im,(im.width-sw)/2,(im.height-sh)*.66,sw,sh,0,0,cv.width,cv.height)
@@ -43,7 +43,7 @@ function Window({height,mode,motion,onToggle}:{height:number,mode:LightMode,moti
   if(rail.current)rail.current.position.y=top-dist-.026
   for(const cord of cords.current)if(cord){cord.position.y=top-(dist+.026)/2;cord.scale.y=dist+.026}
  }
- useFrame((_,dt)=>{motion.current=advanceBlind(motion.current,height/100,dt);update()})
+ useFrame((_,dt)=>{const previous=motion.current;motion.current=advanceBlind(previous,height/100,dt);const next=motion.current;audio.current?.mechanical.motion('blind',(Math.abs(next.lift-previous.lift)+Math.abs(next.tilt-previous.tilt)*.28)/Math.max(dt,.001),next.lift===0);update()})
  const click=(e:ThreeEvent<MouseEvent>)=>{if(!onToggle||e.delta>5)return;e.stopPropagation();onToggle()}
  return <group name="Janela e persiana interativas" onClick={onToggle?click:undefined}><Box p={[x,WI.bottom+.017,.012]} s={[WI.width+.04,.035,.16]} c="#b0aaa0" r={.003}/>
  <Box p={[x,y,-.12]} s={[WI.width,WI.height,.026]} c="#2a2a2b"/>
@@ -57,13 +57,13 @@ function Window({height,mode,motion,onToggle}:{height:number,mode:LightMode,moti
  {[-.70,.70].map((v,i)=><group key={v} ref={g=>{cords.current[i]=g}} position={[x+v,y,.072]}><Box p={[0,0,0]} s={[.004,1,.003]} c="#262729"/></group>)}
  </group></group>
 }
-function Door({open}:{open:boolean}){
+function Door({open,audio}:{open:boolean,audio:RefObject<SpatialAudioGraph|null>}){
  const scene=useInteractions()
  const x=DO.x,y=DO.height/2, z=L-.012
  return <group>
  {[DO.x,DO.x+DO.width].map(k=><Box key={k} p={[k,y,L-.01]} s={[.038,DO.height,.12]} c="#785539" surface="wood"/>)}
  <Box p={[DO.x+DO.width/2,DO.height,L-.01]} s={[DO.width+.053,.038,.12]} c="#785539" surface="wood"/>
- <HingedDoor name="room-door-hinge" position={[x,0,z]} angle={open?Math.PI/2:0} seconds={open?.56:.44}><group onClick={sceneClick(scene,'roomDoor')}>
+ <HingedDoor name="room-door-hinge" position={[x,0,z]} angle={open?Math.PI/2:0} seconds={open?.56:.44} onMotion={(velocity,closed)=>audio.current?.mechanical.motion('door',velocity,closed)}><group onClick={sceneClick(scene,'roomDoor')}>
  <Box p={[DO.width/2,.018+y,0]} s={[DO.width-.034,DO.height-.045,.043]} c="#a87445" r={.004} surface="wood"/>
  <Box p={[DO.width/2,.03+y,-.024]} s={[DO.width-.105,DO.height-.14,.006]} c="#b38354" surface="wood"/>
  <Box p={[DO.width-.12,1.02,-.043]} s={[.11,.025,.032]} c="#171717" r={.009}/>
@@ -84,7 +84,7 @@ function Architecture({p,visible,ceiling,blindMotion}:{p:SceneProps,visible:Reco
  <Box p={[(b+N+T)/2,H/2,-T/2]} s={[N+T-b,H,T]} c={c.wall} surface="paint"/>
  <Box p={[(a+b)/2,WI.bottom/2,-T/2]} s={[WI.width,WI.bottom,T]} c={c.wall} surface="paint"/>
  <Box p={[(a+b)/2,(WI.bottom+WI.height+H)/2,-T/2]} s={[WI.width,H-WI.bottom-WI.height,T]} c={c.wall} surface="paint"/>
- <Window height={p.blindHeight} mode={p.light} motion={blindMotion} onToggle={!p.edit?p.onBlindToggle:undefined}/>
+ <Window audio={p.spatialAudio} height={p.blindHeight} mode={p.light} motion={blindMotion} onToggle={!p.edit?p.onBlindToggle:undefined}/>
  <Box p={[(N+W+T)/2,H/2,D-T/2]} s={[W+T-N,H,T]} c={c.wall} surface="paint"/>
  </Wall>
  <Wall side="Leste" visible={visible}>
@@ -95,7 +95,7 @@ function Architecture({p,visible,ceiling,blindMotion}:{p:SceneProps,visible:Reco
  <Box p={[(da-T)/2,H/2,L+T/2]} s={[da+T,H,T]} c={c.wall} surface="paint"/>
  <Box p={[(db+W+T)/2,H/2,L+T/2]} s={[W+T-db,H,T]} c={c.wall} surface="paint"/>
  <Box p={[(da+db)/2,(DO.height+H)/2,L+T/2]} s={[DO.width,H-DO.height,T]} c={c.wall} surface="paint"/>
- <Door open={p.door}/>
+ <Door open={p.door} audio={p.spatialAudio}/>
  </Wall>
  {/* Ceiling perimeter bottom H; central lowered surface bottom B. */}
  <group visible={ceiling}>

@@ -80,3 +80,25 @@ test('before chair follows the original desk and blocks the L-shaped couch',()=>
  const away=moveBeforeChair(BEFORE_CAMERA_LAYOUT,BEFORE_CHAIR,-.35,0,.76,true)
  assert.ok(away.x<BEFORE_CHAIR.x-.25)
 })
+
+import {createMechanicalAudio} from './MechanicalAudio.ts'
+test('mechanical sounds wait for movement, use distinct spatial sources, and play a single close impact',()=>{
+ const sources:any[]=[],panners:any[]=[]
+ const param=()=>({value:0,setTargetAtTime(v:number){this.value=v}})
+ const node=()=>({connect(to:any){return to},disconnect(){}})
+ const ctx:any={sampleRate:8000,currentTime:0,state:'running',
+  createPanner(){const p={...node(),positionX:param(),positionY:param(),positionZ:param()};panners.push(p);return p},
+  createGain(){return {...node(),gain:param()}},
+  createBuffer(_:number,n:number){const a=new Float32Array(n);return {getChannelData:()=>a}},
+  createBufferSource(){const s={...node(),start(){},stop(){},loop:false};sources.push(s);return s},destination:node()}
+ const graph=createMechanicalAudio(ctx,node() as unknown as ConvolverNode)
+ graph.motion('door',0,true);graph.motion('blind',0,false);assert.equal(sources.length,0)
+ graph.motion('door',2,false);assert.equal(sources.length,2);assert.equal(sources[0].loop,true)
+ graph.motion('door',0,false);assert.equal(sources.length,2)
+ ctx.currentTime=.6;graph.motion('door',-2,false);assert.equal(sources.length,4)
+ graph.motion('door',0,false);assert.equal(sources.length,4)
+ graph.motion('door',0,true);graph.motion('door',0,true);assert.equal(sources.length,5)
+ graph.motion('blind',.8,false);graph.motion('blind',0,true);assert.equal(sources.length,7)
+ assert.equal(panners[0].positionZ.value,4.91);assert.equal(panners[1].positionZ.value,.04)
+ graph.dispose()
+})

@@ -68,6 +68,17 @@ function App(){
   return()=>{active=false;if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);spatialAudio.current?.dispose()}
  },[])
  useEffect(()=>{const g=spatialAudio.current;if(g)g.master.gain.setTargetAtTime(alexaVolume/100,g.context.currentTime,.04)},[alexaVolume])
+ // Unlock Web Audio on a real gesture, including scene clicks and sliders.
+ useEffect(()=>{
+  const unlock=()=>{
+   const audio=audioRef.current;if(!audio)return
+   try{if(!spatialAudio.current)spatialAudio.current=createSpatialAudio(audio,alexaVolume/100)
+    if(spatialAudio.current.context.state!=='running')void spatialAudio.current.context.resume().catch(()=>{})
+   }catch{}
+  }
+  for(const event of ['pointerdown','pointerup','click','keydown','touchend'])window.addEventListener(event,unlock,{capture:true,passive:true})
+  return()=>{for(const event of ['pointerdown','pointerup','click','keydown','touchend'])window.removeEventListener(event,unlock,true)}
+ },[alexaVolume])
  const startAudio=()=>{
   const audio=audioRef.current;if(!audio)return
   if(!audioUrl.current&&!audio.getAttribute('src'))audio.src=DEMO_AUDIO
