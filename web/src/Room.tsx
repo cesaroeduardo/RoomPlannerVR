@@ -12,6 +12,7 @@ import OfficeDog from './OfficeDog'
 import {SceneInteractions,useInteractions,sceneClick} from './SceneInteractions'
 import type {SceneControl,SceneStates} from './sceneControls'
 import type {SpatialAudioGraph} from './SpatialAudio'
+import RayTraceRig from './RayTraceRig'
 import {hideFromCamera} from './CutawayShadow'
 import {roomLightLevels,sunlightPosition,SUN_TARGET} from './LightingModel'
 import {StagePainted,type LoadStage} from './SceneLoading'
@@ -23,7 +24,7 @@ export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
 export type Cutaway='auto'|'all'|'none'
 export const xrStore=createXRStore({emulate:false,offerSession:false})
-export type SceneProps={onLoadStage:(stage:LoadStage)=>void,onFurnitureProgress:(fraction:number)=>void,onReady:(ready:boolean)=>void,spatialAudio:RefObject<SpatialAudioGraph|null>,onAlexa:()=>void,alexaPlaying:boolean,alexaTitle:string,audioElement:RefObject<HTMLAudioElement|null>,controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
+export type SceneProps={rayTracing:boolean,onRayStatus:(s:string)=>void,onLoadStage:(stage:LoadStage)=>void,onFurnitureProgress:(fraction:number)=>void,onReady:(ready:boolean)=>void,spatialAudio:RefObject<SpatialAudioGraph|null>,onAlexa:()=>void,alexaPlaying:boolean,alexaTitle:string,audioElement:RefObject<HTMLAudioElement|null>,controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
 const {width:W,length:L,notchX:N,notchZ:D,wall:T,ceiling:H,drop:B,door:DO,window:WI}=ROOM
 const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
@@ -340,6 +341,7 @@ function World(p:SceneProps){
  const drawFurniture=(id:ItemId)=>!(id==='ac'||id==='picture')||!!xr||(p.edit&&p.selected===id)||(p.view!=='top'&&visible.Leste)
  // Stable order during initial loading, independent of automatic cutaway.
  const initialFurniture=ITEMS.filter(i=>i.id!=='picture'&&i.id!=='ac').concat(ITEMS.filter(i=>i.id==='picture'||i.id==='ac'))
+ const raySignature=JSON.stringify([p.palette,p.layout,p.height,p.controls,p.light,p.blindHeight,p.door,dogInside])
  const advancing=stage===1,visibleFurniture=stage>=2?furniture:initialFurniture.slice(0,furnitureCount)
  const advanceFurniture=()=>{
   p.onFurnitureProgress(furnitureCount/initialFurniture.length)
@@ -353,6 +355,7 @@ function World(p:SceneProps){
  {stage>=1&&(before?<Suspense fallback={null}><BeforeFurniture seat={seat} seatActive={p.view==='seat'} light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>{advancing&&<StagePainted id="before-furniture" onPaint={()=>{p.onFurnitureProgress(1);p.onLoadStage('walls');setStage(2)}}/>}</Suspense>:visibleFurniture.map((i,index)=><Suspense key={i.id} fallback={null}><CutawaySurface show={drawFurniture(i.id)}><Movable id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/></CutawaySurface>{advancing&&index===visibleFurniture.length-1&&<StagePainted id={i.id} onPaint={advanceFurniture}/>}</Suspense>))}
  {stage>=2&&<Suspense fallback={null}><Architecture blindMotion={blindMotion} p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/><Electrical top={p.view==='top'&&!xr} labels={p.outlets&&!xr} visible={visible}/>{stage===2&&<StagePainted id="walls" onPaint={()=>{p.onLoadStage('detail');setStage(3)}}/>}</Suspense>}
  {stage>=3&&<Suspense fallback={null}><Floor detail/><OfficeDog audio={p.spatialAudio} requested={p.door} sofa={p.palette==='original'?{x:1.90,z:3.00,rotation:0}:p.layout.sofa} desk={before?BEFORE_DESK:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>{!floorDetailed&&<StagePainted id="detail" onPaint={()=>{setFloorDetailed(true);p.onLoadStage('ready');p.onReady(true)}}/>}</Suspense>}
+ {floorDetailed&&p.rayTracing&&!xr&&<RayTraceRig signature={raySignature} windowPower={(p.light==='day'?1.3:p.light==='sunset'?.85:.05)*blindTransmission(p.blindHeight/100,p.blindHeight===0?1.46:0)} ceilingPower={p.controls.ceiling?1.6:0} onStatus={p.onRayStatus}/>}
  {stage>=3&&!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
  {stage>=3&&!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}
  </>

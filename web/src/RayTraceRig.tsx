@@ -1,0 +1,92 @@
+import {useEffect,useRef} from 'react'
+import {useThree} from '@react-three/fiber'
+import * as THREE from 'three'
+import {PROBE_SIZE,PROBE_BOUNDS,type ProbeInput} from './raytraceModel'
+
+/** Capture the actual static room triangles. Hidden cutaway surfaces
+ * participate, but translucent glass and the animated dog do not. */
+function capture(scene:THREE.Scene,windowPower:number,ceilingPower:number):ProbeInput{
+ scene.updateMatrixWorld(true)
+ const meshes:THREE.Mesh[]=[]
+ scene.traverseVisible(o=>{
+  const m=o as THREE.Mesh;if(!m.isMesh||(m as THREE.InstancedMesh).isInstancedMesh||!m.geometry?.attributes.position)return
+  if(!m.castShadow&&!m.name.startsWith('Piso'))return
+  for(let parent:{name:string,parent:any}|null=m;parent;parent=parent.parent)if(parent.name==='isabella-dapple-dachshund')return
+  const mat=Array.isArray(m.material)?m.material[0]:m.material
+  if(!mat||mat.transparent&&mat.opacity<.9)return
+  meshes.push(m)
+ })
+ let vertices=0,triIndices=0
+ for(const m of meshes){const g=m.geometry;vertices+=g.attributes.position.count;triIndices+=g.index?.count??g.attributes.position.count}
+ const positions=new Float32Array(vertices*3),colors=new Float32Array(vertices*3),indices=new Uint32Array(triIndices),v=new THREE.Vector3(),fallback=new THREE.Color(.5,.5,.5)
+ let offset=0,io=0
+ for(const m of meshes){
+  const g=m.geometry,pos=g.attributes.position,mat=(Array.isArray(m.material)?m.material[0]:m.material) as THREE.MeshStandardMaterial,col=mat.color??fallback
+  for(let j=0;j<pos.count;j++){v.fromBufferAttribute(pos,j).applyMatrix4(m.matrixWorld);positions.set([v.x,v.y,v.z],(offset+j)*3);colors.set([col.r,col.g,col.b],(offset+j)*3)}
+  if(g.index)for(let j=0;j<g.index.count;j++)indices[io++]=offset+g.index.getX(j)
+  else for(let j=0;j<pos.count;j++)indices[io++]=offset+j
+  offset+=pos.count
+ }
+ return {positions,colors,indices,windowPower,ceilingPower}
+}
+function applyProbes(scene:THREE.Scene,texture:THREE.Data3DTexture){
+ const materials=new Set<THREE.MeshStandardMaterial>(),restore:(()=>void)[]=[]
+ scene.traverse(o=>{if(!(o as THREE.Mesh).isMesh)return;for(const m of Array.isArray((o as THREE.Mesh).material)?(o as THREE.Mesh).material as THREE.Material[]:[(o as THREE.Mesh).material as THREE.Material])if((m as THREE.MeshStandardMaterial).isMeshStandardMaterial)materials.add(m as THREE.MeshStandardMaterial)})
+ const dims=new THREE.Vector3(...PROBE_SIZE),bounds=new THREE.Vector3(...PROBE_BOUNDS)
+ for(const m of materials){
+  const prior=m.onBeforeCompile,priorKey=m.customProgramCacheKey
+  m.onBeforeCompile=function(shader,renderer){
+   prior.call(this,shader,renderer)
+   shader.uniforms.roomIrradiance={value:texture};shader.uniforms.roomBounds={value:bounds};shader.uniforms.roomProbeSize={value:dims}
+   shader.vertexShader='varying vec3 roomWorldPosition;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+   vec4 roomLocal = vec4( transformed, 1.0 );
+   #ifdef USE_INSTANCING
+    roomLocal = instanceMatrix * roomLocal;
+   #endif
+   roomWorldPosition = (modelMatrix * roomLocal).xyz;`)
+   shader.fragmentShader='varying vec3 roomWorldPosition;\nuniform highp sampler3D roomIrradiance;\nuniform vec3 roomBounds;\nuniform vec3 roomProbeSize;\n'+shader.fragmentShader.replace('#include <aomap_fragment>',`#include <aomap_fragment>
+   vec3 roomNormal = inverseTransformDirection(normal, viewMatrix);
+   vec3 roomNormalized = clamp((roomWorldPosition + roomNormal * 0.105) / roomBounds, vec3(0.0), vec3(1.0));
+   vec3 roomUVW = (roomNormalized * (roomProbeSize - 1.0) + 0.5) / roomProbeSize;
+   vec4 roomProbe = texture(roomIrradiance, roomUVW);
+   reflectedLight.indirectDiffuse *= mix(1.0, roomProbe.a, 0.82);
+   reflectedLight.indirectSpecular *= mix(1.0, roomProbe.a, 0.44);
+   reflectedLight.indirectDiffuse += diffuseColor.rgb * roomProbe.rgb * 0.14;`)
+  }
+  m.customProgramCacheKey=function(){return priorKey.call(this)+'|room-ray-probes-v1'}
+  m.needsUpdate=true
+  restore.push(()=>{m.onBeforeCompile=prior;m.customProgramCacheKey=priorKey;m.needsUpdate=true})
+ }
+ return ()=>restore.forEach(fn=>fn())
+}
+export default function RayTraceRig({signature,windowPower,ceilingPower,onStatus}:{signature:string,windowPower:number,ceilingPower:number,onStatus:(s:string)=>void}){
+ const {scene,gl}=useThree(),cleanup=useRef<(()=>void)|null>(null)
+ useEffect(()=>{
+  if(!gl.capabilities.isWebGL2){onStatus('Ray tracing indisponível neste navegador.');return}
+  let worker:Worker|undefined,cancelled=false
+  onStatus('Calculando raios de iluminação…')
+  const timer=window.setTimeout(()=>{
+   try{
+    const input=capture(scene,windowPower,ceilingPower)
+    if(!input.indices.length)throw Error('Cena vazia')
+    worker=new Worker(new URL('./raytrace.worker.ts',import.meta.url),{type:'module'})
+    worker.onmessage=(event)=>{
+     if(cancelled)return
+     if(!event.data.ok){cleanup.current?.();cleanup.current=null;onStatus('Não foi possível calcular o ray tracing.');worker?.terminate();return}
+     cleanup.current?.()
+     const texture=new THREE.Data3DTexture(event.data.rgba,...PROBE_SIZE);texture.format=THREE.RGBAFormat;texture.type=THREE.UnsignedByteType;texture.minFilter=texture.magFilter=THREE.LinearFilter;texture.unpackAlignment=1;texture.needsUpdate=true
+     const remove=applyProbes(scene,texture),previous=gl.debug.onShaderError
+     cleanup.current=()=>{gl.debug.onShaderError=previous;remove();texture.dispose()}
+     // Recover to the standard renderer if a mobile GPU rejects the shader.
+     gl.debug.onShaderError=(...args)=>{previous?.(...args);queueMicrotask(()=>{if(cancelled)return;cleanup.current?.();cleanup.current=null;onStatus('GPU incompatível. Render padrão mantido.')})}
+     onStatus('Ativo · oclusão e luz indireta');worker?.terminate()
+    }
+    worker.onerror=()=>{if(!cancelled){cleanup.current?.();cleanup.current=null;onStatus('Ray tracing indisponível neste dispositivo.');}worker?.terminate()}
+    worker.postMessage(input,[input.positions.buffer,input.colors.buffer,input.indices.buffer])
+   }catch{if(!cancelled)onStatus('Ray tracing indisponível neste dispositivo.');worker?.terminate()}
+  },850)
+  return()=>{cancelled=true;window.clearTimeout(timer);worker?.terminate()}
+ },[signature,windowPower,ceilingPower,scene,gl,onStatus])
+ useEffect(()=>()=>{cleanup.current?.();cleanup.current=null},[])
+ return null
+}

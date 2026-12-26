@@ -155,3 +155,24 @@ test('iOS generic MP3 files are accepted and normalized without uploading bytes'
  await assert.rejects(prepareLocalAudio(new File([],'test.mp3')))
  await assert.rejects(prepareLocalAudio(new File(['not audio'],'document.pdf',{type:'application/pdf'})))
 })
+
+import {PROBE_SIZE,PROBE_BOUNDS,probeCoord,probeDirections} from './raytraceModel.ts'
+test('ray-tracing grid spans the real office and uses normalized spherical rays',()=>{
+ assert.equal(probeCoord(PROBE_SIZE[0]-1,PROBE_SIZE[0],PROBE_BOUNDS[0]),2.8)
+ assert.equal(probeCoord(PROBE_SIZE[2]-1,PROBE_SIZE[2],PROBE_BOUNDS[2]),4.92)
+ assert.equal(probeDirections(18).length,18)
+ assert.ok(probeDirections(18).every(d=>Math.abs(Math.hypot(...d)-1)<1e-9))
+})
+
+import {traceProbes} from './raytraceCore.ts'
+test('actual BVH rays detect nearby geometry and reduce indirect visibility',()=>{
+ const g=new THREE.BoxGeometry(1.4,2,.1);g.translate(1.4,1,2.46)
+ const positions=Float32Array.from(g.attributes.position.array),indices=Uint32Array.from(g.index!.array),colors=new Float32Array(positions.length).fill(.5)
+ const bytes=traceProbes({positions,indices,colors,windowPower:0,ceilingPower:0})
+ const [nx,ny,nz]=PROBE_SIZE,at=(x:number,y:number,z:number)=>bytes[((z*ny+y)*nx+x)*4+3]
+ assert.equal(bytes.length,nx*ny*nz*4)
+ // Near the box face is occluded; an empty corner is fully visible.
+ assert.ok(at(6,5,10)<at(0,0,0))
+ assert.equal(at(0,0,0),255)
+ g.dispose()
+})
