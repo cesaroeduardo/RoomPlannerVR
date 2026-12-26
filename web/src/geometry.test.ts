@@ -133,7 +133,7 @@ test('room reflections use six boundary images and update delay with listener po
 
 import * as THREE from 'three'
 import {hideFromCamera} from './CutawayShadow.ts'
-import {roomLightLevels,sunlightPosition,SUN_TARGET} from './LightingModel.ts'
+import {roomLightLevels,daylightAperture} from './LightingModel.ts'
 test('cutaway hides surfaces from the main pass but preserves their actual shadow casters',()=>{
  const group=new THREE.Group(),mat=new THREE.MeshStandardMaterial(),mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),mat);mesh.castShadow=true;group.add(mesh)
  const raycast=mesh.raycast,restore=hideFromCamera(group)
@@ -142,13 +142,21 @@ test('cutaway hides surfaces from the main pass but preserves their actual shado
  restore();assert.equal(mat.depthWrite,true);assert.equal(mat.colorWrite,true);assert.equal(mesh.raycast,raycast)
  mesh.geometry.dispose();mat.dispose()
 })
-test('daylight follows blind position and the measured window, never camera zoom',()=>{
+test('shaded daylight comes from the window, follows blinds and never casts a direct solar beam',()=>{
+ const w=ROOM.window
  for(const mode of ['day','sunset','night'] as const){
-  const s=sunlightPosition(mode),a=SUN_TARGET,u=-s[2]/(a[2]-s[2]),x=s[0]+(a[0]-s[0])*u,y=s[1]+(a[1]-s[1])*u
-  assert.ok(x>ROOM.window.x&&x<ROOM.window.x+ROOM.window.width);assert.ok(y>ROOM.window.bottom&&y<ROOM.window.bottom+ROOM.window.height)
-  assert.ok(roomLightLevels(mode,.95,true).window>roomLightLevels(mode,.05,true).window)
-  assert.equal(roomLightLevels(mode,.8,false).ceilingDirect,0)
+  const a=daylightAperture(mode),[x,y]=a.position
+  assert.ok(x-a.width/2>=w.x&&x+a.width/2<=w.x+w.width)
+  assert.ok(y-a.height/2>=w.bottom&&y+a.height/2<=w.bottom+w.height)
+  const open=roomLightLevels(mode,.95,false),closed=roomLightLevels(mode,.05,false)
+  assert.ok(open.window>closed.window&&open.rayWindow>closed.rayWindow&&open.environment>closed.environment)
+  assert.equal(open.sun,0);assert.equal(open.ceilingDirect,0);assert.equal(open.ceilingArea,0)
+  assert.ok(roomLightLevels(mode,.95,true).ceilingDirect>0)
  }
+ assert.equal(daylightAperture('day').direction,'east')
+ assert.ok(daylightAperture('day').position[0]>w.x+w.width/2)
+ assert.ok(roomLightLevels('day',1,false).window>roomLightLevels('sunset',1,false).window)
+ assert.ok(roomLightLevels('sunset',1,false).window>roomLightLevels('night',1,false).window)
 })
 
 import {localAudioMime,prepareLocalAudio} from './localAudioFile.ts'

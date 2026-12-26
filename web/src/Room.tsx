@@ -19,7 +19,7 @@ import RayTraceRig from './RayTraceRig'
 import {windowProjection,WINDOW_VIEW} from './windowPerspective'
 import {brazilianSocketGeometry} from './socketGeometry'
 import {hideFromCamera} from './CutawayShadow'
-import {roomLightLevels,sunlightPosition,SUN_TARGET} from './LightingModel'
+import {roomLightLevels,daylightAperture} from './LightingModel'
 import {StagePainted,type LoadStage} from './SceneLoading'
 import {advanceBlind,blindSlatDistance,blindTransmission,SLAT_COUNT,type BlindMotion} from './blindMotion'
 import {ROOM,BEFORE_CAMERA_LAYOUT,BEFORE_DESK,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,moveChair,turnChair,normalize,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
@@ -140,40 +140,39 @@ function Architecture({p,visible,ceiling,blindMotion}:{p:SceneProps,visible:Reco
  <CutawaySurface show={ceiling&&p.view!=='top'}><group onClick={sceneClick(scene,'ceiling')}><Box p={[ROOM.light.x,B-.014,ROOM.light.z]} s={[.42,.025,.42]} c={scene.state.ceiling?'#f5e9d2':'#d4d2cf'} em={scene.state.ceiling?(p.light==='night'?2.6:1.2):0} r={.005}/></group></CutawaySurface>
  </group>
 }
-const colors={day:{ambient:1.1,sun:2.6,color:'#fff9e9',warm:.25},sunset:{ambient:.9,sun:1.7,color:'#ffe0b8',warm:.65},night:{ambient:.48,sun:.12,color:'#a8bbdb',warm:1.05}}
+const colors={day:{warm:.25},sunset:{warm:.65},night:{warm:1.05}}
 // A compact filtered environment gives materials believable ambient reflections without a per-frame cube capture.
 function InteriorEnvironment({mode,motion,ceiling}:{mode:LightMode,motion:RefObject<BlindMotion>,ceiling:boolean}){
  const {gl,scene}=useThree()
  useEffect(()=>{
-  const env=new THREE.Scene();env.background=new THREE.Color('#8d8a84')
+  const env=new THREE.Scene();env.background=new THREE.Color('#73716d');const sky=daylightAperture(mode)
   const surfaces:THREE.Mesh[]=[]
   const panel=(w:number,h:number,color:THREE.Color,position:Vec,rotation:Vec)=>{
    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}));mesh.position.set(...position);mesh.rotation.set(...rotation);env.add(mesh);surfaces.push(mesh)
   }
-  panel(1.55,1.4,new THREE.Color('#dbeaff').multiplyScalar(4),[-.3,.32,-1.9],[0,0,0])
-  panel(.48,.48,new THREE.Color('#ffe5c5').multiplyScalar(2.2),[0,1.6,0],[Math.PI/2,0,0])
+  panel(sky.width,sky.height,new THREE.Color(sky.color).multiplyScalar(sky.reflection),[sky.position[0]-W/2,.32,-1.9],[0,0,0])
+  if(ceiling)panel(.48,.48,new THREE.Color('#ffe5c5').multiplyScalar(2.2),[0,1.6,0],[Math.PI/2,0,0])
   panel(3.3,5.4,new THREE.Color('#504a40'),[0,-1.2,0],[-Math.PI/2,0,0])
   const generator=new THREE.PMREMGenerator(gl),target=generator.fromScene(env,.08,.1,30),old=scene.environment
   scene.environment=target.texture
   return()=>{scene.environment=old;target.dispose();generator.dispose();surfaces.forEach(m=>{m.geometry.dispose();(m.material as THREE.Material).dispose()})}
- },[gl,scene])
+ },[gl,scene,mode,ceiling])
  useFrame(()=>{const t=blindTransmission(motion.current.lift,motion.current.tilt);scene.environmentIntensity=roomLightLevels(mode,t,ceiling).environment})
  return null
 }
 function Lighting({mode,blindMotion,quality,mobile,renderMode}:{mode:LightMode,blindMotion:RefObject<BlindMotion>,quality:boolean,mobile:boolean,renderMode:RenderMode}){
- const scene=useInteractions(),q=colors[mode],ambient=useRef<THREE.AmbientLight>(null),hemisphere=useRef<THREE.HemisphereLight>(null),sun=useRef<THREE.DirectionalLight>(null),fill=useRef<THREE.RectAreaLight>(null),ceilingSpot=useRef<THREE.SpotLight>(null)
- const sunTarget=useMemo(()=>new THREE.Object3D(),[]),lightTarget=useMemo(()=>new THREE.Object3D(),[])
- useLayoutEffect(()=>{sunTarget.position.set(...SUN_TARGET);lightTarget.position.set(ROOM.light.x,0,ROOM.light.z);if(sun.current)sun.current.target=sunTarget as unknown as typeof sun.current.target;if(ceilingSpot.current)ceilingSpot.current.target=lightTarget as unknown as typeof ceilingSpot.current.target},[sunTarget,lightTarget])
+ const scene=useInteractions(),sky=daylightAperture(mode),ambient=useRef<THREE.AmbientLight>(null),hemisphere=useRef<THREE.HemisphereLight>(null),fill=useRef<THREE.RectAreaLight>(null),ceilingSpot=useRef<THREE.SpotLight>(null)
+ const lightTarget=useMemo(()=>new THREE.Object3D(),[])
+ useLayoutEffect(()=>{lightTarget.position.set(ROOM.light.x,0,ROOM.light.z);if(ceilingSpot.current)ceilingSpot.current.target=lightTarget as unknown as typeof ceilingSpot.current.target},[lightTarget])
  const currentDpr=useThree(state=>state.viewport.dpr),renderer=useThree(state=>state.gl)
  const shadowSize=mobile&&(renderMode!=='quality'||currentDpr<.95)?512:1024
- useLayoutEffect(()=>{for(const light of [sun.current,ceilingSpot.current])if(light?.shadow.map){light.shadow.map.dispose();light.shadow.map=null;light.shadow.needsUpdate=true}renderer.shadowMap.needsUpdate=true},[shadowSize,renderer])
+ useLayoutEffect(()=>{for(const light of [ceilingSpot.current])if(light?.shadow.map){light.shadow.map.dispose();light.shadow.map=null;light.shadow.needsUpdate=true}renderer.shadowMap.needsUpdate=true},[shadowSize,renderer])
  const initial=roomLightLevels(mode,blindTransmission(blindMotion.current.lift,blindMotion.current.tilt),scene.state.ceiling)
- useFrame(()=>{const t=blindTransmission(blindMotion.current.lift,blindMotion.current.tilt),levels=roomLightLevels(mode,t,scene.state.ceiling);if(ambient.current)ambient.current.intensity=levels.ambient;if(hemisphere.current)hemisphere.current.intensity=levels.hemisphere;if(sun.current)sun.current.intensity=levels.sun;if(fill.current)fill.current.intensity=levels.window})
+ useFrame(()=>{const t=blindTransmission(blindMotion.current.lift,blindMotion.current.tilt),levels=roomLightLevels(mode,t,scene.state.ceiling);if(ambient.current)ambient.current.intensity=levels.ambient;if(hemisphere.current)hemisphere.current.intensity=levels.hemisphere;if(fill.current)fill.current.intensity=levels.window})
  return <>{quality&&<InteriorEnvironment mode={mode} motion={blindMotion} ceiling={scene.state.ceiling}/>}
- <primitive object={sunTarget}/><primitive object={lightTarget}/>
- <ambientLight ref={ambient} color="#f2eee5" intensity={initial.ambient}/><hemisphereLight ref={hemisphere} color="#e4e8f5" groundColor="#8c7e68" intensity={initial.hemisphere}/>
- <rectAreaLight ref={fill} position={[WI.x+WI.width/2,WI.bottom+WI.height/2,.11]} rotation={[0,Math.PI,0]} width={WI.width-.06} height={WI.height-.06} color={mode==='night'?'#a8bbdb':q.color} intensity={initial.window}/>
- <directionalLight ref={sun} position={sunlightPosition(mode)} intensity={initial.sun} color={q.color} castShadow={quality} shadow-mapSize={[shadowSize,shadowSize]} shadow-camera-left={-3.4} shadow-camera-right={3.4} shadow-camera-top={3.4} shadow-camera-bottom={-3.4} shadow-camera-near={.1} shadow-camera-far={16} shadow-normalBias={.009} shadow-bias={-.000075} shadow-radius={3}/>
+ <primitive object={lightTarget}/>
+ <ambientLight ref={ambient} color="#f2eee5" intensity={initial.ambient}/><hemisphereLight ref={hemisphere} color={sky.hemisphere} groundColor="#8c7e68" intensity={initial.hemisphere}/>
+ <rectAreaLight ref={fill} position={sky.position} rotation={[0,Math.PI,0]} width={sky.width} height={sky.height} color={sky.color} intensity={initial.window}/>
  <rectAreaLight position={[ROOM.light.x,2.50,ROOM.light.z]} rotation={[-Math.PI/2,0,0]} width={.42} height={.42} intensity={initial.ceilingArea} color="#ffe8c9"/>
  <spotLight ref={ceilingSpot} position={[ROOM.light.x,2.47,ROOM.light.z]} intensity={initial.ceilingDirect} angle={1.06} penumbra={.72} distance={5} decay={2} color="#ffe4c3" castShadow={quality&&scene.state.ceiling} shadow-mapSize={[shadowSize,shadowSize]} shadow-camera-near={.08} shadow-camera-far={5} shadow-normalBias={.008} shadow-bias={-.00008} shadow-radius={4}/></>
 }
@@ -424,7 +423,7 @@ function World(p:SceneProps){
  {stage>=2&&<Suspense fallback={null}><Architecture blindMotion={blindMotion} p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/><Electrical top={p.view==='top'&&!xr} labels={p.outlets&&!xr} visible={visible}/>{stage===2&&<StagePainted id="walls" onPaint={()=>{p.onLoadStage('detail');setStage(3)}}/>}</Suspense>}
  {stage>=3&&<Suspense fallback={null}><Floor detail/>{(p.door||dogInside)&&<CorridorFloor/>}<OfficeDog audio={p.spatialAudio} requested={p.door} sofa={p.palette==='original'?{x:1.90,z:3.00,rotation:0}:p.layout.sofa} desk={before?BEFORE_DESK:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>{!floorDetailed&&<StagePainted id="detail" onPaint={()=>{setFloorDetailed(true);if(p.rayTracing&&!xr){p.onLoadStage('raytrace');p.onRayProgress(0)}else finishInitial()}}/>}</Suspense>}
  <AdaptivePerformance mobile={p.mobile} mode={p.renderMode} enabled={initialReady} xr={!!xr} onDpr={p.onDpr}/><ShadowScheduler signature={raySignature+':'+p.renderMode+':'+p.keyLightBrightness+':'+p.keyLightTemperature+':'+(p.view==='seat')} door={p.door} dogInside={dogInside} mobile={p.mobile} seat={seat} seated={p.view==='seat'} enabled={stage>=3}/>
- {floorDetailed&&p.rayTracing&&!xr&&<RayTraceRig signature={raySignature} windowPower={(p.light==='day'?1.3:p.light==='sunset'?.85:.05)*blindTransmission(p.blindHeight/100,p.blindHeight===0?1.46:0)} ceilingPower={p.controls.ceiling?1.6:0} onStatus={p.onRayStatus} onProgress={p.onRayProgress} onReady={finishInitial} initial={!initialReady}/>}
+ {floorDetailed&&p.rayTracing&&!xr&&<RayTraceRig signature={raySignature} windowPower={roomLightLevels(p.light,blindTransmission(p.blindHeight/100,p.blindHeight===0?1.46:0),p.controls.ceiling).rayWindow} ceilingPower={p.controls.ceiling?1.6:0} onStatus={p.onRayStatus} onProgress={p.onRayProgress} onReady={finishInitial} initial={!initialReady}/>}
  {stage>=3&&!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
  {stage>=3&&!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}
  </>
