@@ -171,7 +171,7 @@ test('ray-tracing grid spans the real office and uses normalized spherical rays'
  assert.ok(probeDirections(18).every(d=>Math.abs(Math.hypot(...d)-1)<1e-9))
 })
 
-import {traceProbes} from './raytraceCore.ts'
+import {traceProbes,traceProbesCooperative} from './raytraceCore.ts'
 test('actual BVH rays detect nearby geometry and reduce indirect visibility',()=>{
  const g=new THREE.BoxGeometry(1.4,2,.1);g.translate(1.4,1,2.46)
  const positions=Float32Array.from(g.attributes.position.array),indices=Uint32Array.from(g.index!.array),colors=new Float32Array(positions.length).fill(.5)
@@ -255,4 +255,14 @@ test('Brazilian socket has three actual round holes within a recessed face',()=>
  for(const [x,y] of BR_SOCKET_HOLES){ray.set(new THREE.Vector3(x,y,.1),new THREE.Vector3(0,0,-1));assert.equal(ray.intersectObject(mesh).length,0)}
  ray.set(new THREE.Vector3(.004,-.006,.1),new THREE.Vector3(0,0,-1));assert.ok(ray.intersectObject(mesh).length>0)
  g.face.dispose();g.rim.dispose();(mesh.material as THREE.Material).dispose()
+})
+
+test('cooperative Safari fallback computes identical real ray probes and supports cancellation',async()=>{
+ const g=new THREE.BoxGeometry(1.4,2,.1);g.translate(1.4,1,2.46)
+ const input=()=>{const positions=Float32Array.from(g.attributes.position.array);return {positions,indices:Uint32Array.from(g.index!.array),colors:new Float32Array(positions.length).fill(.5),windowPower:1,ceilingPower:1}}
+ const expected=traceProbes(input()),progress:number[]=[]
+ const actual=await traceProbesCooperative(input(),p=>progress.push(p))
+ assert.deepEqual(actual,expected);assert.equal(progress.at(-1),1);assert.ok(progress.every((p,i)=>i===0||p>=progress[i-1]))
+ await assert.rejects(traceProbesCooperative(input(),undefined,()=>true),/cancelado/)
+ g.dispose()
 })

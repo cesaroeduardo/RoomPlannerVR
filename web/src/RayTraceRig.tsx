@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {useThree} from '@react-three/fiber'
 import * as THREE from 'three'
 import {StagePainted} from './SceneLoading'
+import RayWorker from './raytrace.worker?worker'
 import {PROBE_SIZE,PROBE_BOUNDS,type ProbeInput} from './raytraceModel'
 
 /** Capture the actual static room triangles. Hidden cutaway surfaces
@@ -70,39 +71,67 @@ function applyProbes(scene:THREE.Scene,texture:THREE.Data3DTexture){
  return ()=>restore.forEach(fn=>fn())
 }
 export default function RayTraceRig({signature,windowPower,ceilingPower,onStatus,onProgress,onReady,initial}:{signature:string,windowPower:number,ceilingPower:number,onStatus:(s:string)=>void,onProgress:(n:number)=>void,onReady:()=>void,initial:boolean}){
- const {scene,gl}=useThree(),cleanup=useRef<(()=>void)|null>(null),failed=useRef(false),[paintToken,setPaintToken]=useState(0)
+ const {scene,gl}=useThree(),cleanup=useRef<(()=>void)|null>(null),failed=useRef(false),preferCooperative=useRef(false),[paintToken,setPaintToken]=useState(0)
  const ready=useRef(onReady);ready.current=onReady
  const phase=useRef(initial);phase.current=initial
  useEffect(()=>{
-  let worker:Worker|undefined,cancelled=false,timeout=0
+  let worker:Worker|undefined,cancelled=false,timeout=0,cooperative=false,finished=false
   const mark=()=>{if(!cancelled){onProgress(1);setPaintToken(n=>n+1)}}
-  const fallback=(message:string)=>{if(cancelled)return;window.clearTimeout(timeout);worker?.terminate();cleanup.current?.();cleanup.current=null;onStatus(message);mark()}
+  const stopWorker=()=>{window.clearTimeout(timeout);worker?.terminate();worker=undefined}
+  const fallback=(message:string)=>{if(cancelled)return;finished=true;stopWorker();cleanup.current?.();cleanup.current=null;onStatus(message);mark()}
   if(failed.current){mark();return}
-  if(!gl.capabilities.isWebGL2){fallback('Ray tracing indisponível neste navegador.');return}
+  if(!gl.capabilities.isWebGL2){fallback('Ray tracing requer WebGL 2.');return}
   onStatus('Calculando raios de iluminação…');onProgress(0)
+  let lastProgress=0
+  const progress=(ratio:number)=>{if(cancelled||finished)return;const next=Math.min(.96,ratio*.96);if(next-lastProgress>=.025||next===.96){lastProgress=next;onProgress(next)}}
+  const complete=(rgba:Uint8Array)=>{
+   if(cancelled||finished)return
+   finished=true;stopWorker();cleanup.current?.()
+   const texture=new THREE.Data3DTexture(rgba,...PROBE_SIZE);texture.format=THREE.RGBAFormat;texture.type=THREE.UnsignedByteType;texture.minFilter=texture.magFilter=THREE.LinearFilter;texture.unpackAlignment=1;texture.needsUpdate=true
+   const remove=applyProbes(scene,texture),previous=gl.debug.onShaderError
+   cleanup.current=()=>{gl.debug.onShaderError=previous;remove();texture.dispose()}
+   gl.debug.onShaderError=(...args)=>{previous?.(...args);queueMicrotask(()=>{if(cancelled||failed.current)return;failed.current=true;fallback('Shader incompatível. Render padrão mantido.')})}
+   onStatus(cooperative?'Ativo · iluminação por raios (compatibilidade)':'Ativo · oclusão e luz indireta');mark()
+  }
+  // Classic production worker; if Safari blocks it, compute exactly the
+  // same irradiance grid in small cooperative batches, not an imitation.
+  const runCooperative=async(reason?:unknown)=>{
+   if(cancelled||finished||cooperative)return
+   stopWorker();cooperative=true;preferCooperative.current=true
+   if(reason)console.warn('Ray tracing: usando caminho compatível',reason)
+   onStatus('Calculando raios (modo compatível)…')
+   try{
+    timeout=window.setTimeout(()=>fallback('Tempo de cálculo excedido. Render padrão mantido.'),30000)
+    const {traceProbesCooperative}=await import('./raytraceCore')
+    if(cancelled||finished)return
+    const input=capture(scene,windowPower,ceilingPower)
+    if(!input.indices.length)throw Error('Cena vazia')
+    const rgba=await traceProbesCooperative(input,progress,()=>cancelled||finished)
+    try{complete(rgba)}catch(error){console.warn('Ray tracing: aplicação dos raios falhou',error);fallback('Falha ao aplicar a iluminação. Render padrão mantido.')}
+   }catch(error){
+    if(!cancelled&&!finished){console.warn('Ray tracing: cálculo compatível falhou',error);fallback('Falha no cálculo dos raios. Render padrão mantido.')}
+   }
+  }
   // Initial scene has already settled. Only later layout edits need debounce.
   const timer=window.setTimeout(()=>{
+   if(preferCooperative.current){void runCooperative();return}
    try{
     const input=capture(scene,windowPower,ceilingPower)
     if(!input.indices.length)throw Error('Cena vazia')
-    worker=new Worker(new URL('./raytrace.worker.ts',import.meta.url),{type:'module'})
-    timeout=window.setTimeout(()=>fallback('Tempo de cálculo excedido. Render padrão mantido.'),30000)
+    worker=new RayWorker()
+    timeout=window.setTimeout(()=>void runCooperative('Tempo do worker excedido'),30000)
     worker.onmessage=(event)=>{
-     if(cancelled)return
-     if(typeof event.data.progress==='number'){onProgress(Math.min(.96,event.data.progress*.96));return}
-     if(!event.data.ok){fallback('Não foi possível calcular o ray tracing.');return}
-     window.clearTimeout(timeout);cleanup.current?.()
-     const texture=new THREE.Data3DTexture(event.data.rgba,...PROBE_SIZE);texture.format=THREE.RGBAFormat;texture.type=THREE.UnsignedByteType;texture.minFilter=texture.magFilter=THREE.LinearFilter;texture.unpackAlignment=1;texture.needsUpdate=true
-     const remove=applyProbes(scene,texture),previous=gl.debug.onShaderError
-     cleanup.current=()=>{gl.debug.onShaderError=previous;remove();texture.dispose()}
-     gl.debug.onShaderError=(...args)=>{previous?.(...args);queueMicrotask(()=>{if(cancelled)return;failed.current=true;fallback('GPU incompatível. Render padrão mantido.')})}
-     onStatus('Ativo · oclusão e luz indireta');worker?.terminate();mark()
+     if(cancelled||finished||cooperative)return
+     if(typeof event.data.progress==='number'){progress(event.data.progress);return}
+     if(!event.data.ok){void runCooperative(event.data.error);return}
+     try{complete(event.data.rgba)}catch(error){console.warn('Ray tracing: aplicação dos raios falhou',error);fallback('Falha ao aplicar a iluminação. Render padrão mantido.')}
     }
-    worker.onerror=()=>fallback('Ray tracing indisponível neste dispositivo.')
+    worker.onerror=(event)=>{event.preventDefault();void runCooperative(event.message||'Worker indisponível')}
+    worker.onmessageerror=()=>void runCooperative('Mensagem do worker incompatível')
     worker.postMessage(input,[input.positions.buffer,input.colors.buffer,input.indices.buffer])
-   }catch{fallback('Ray tracing indisponível neste dispositivo.')}
+   }catch(error){void runCooperative(error)}
   },phase.current?60:850)
-  return()=>{cancelled=true;window.clearTimeout(timer);window.clearTimeout(timeout);worker?.terminate()}
+  return()=>{cancelled=true;window.clearTimeout(timer);stopWorker()}
  },[signature,windowPower,ceilingPower,scene,gl,onStatus,onProgress])
  useEffect(()=>()=>{cleanup.current?.();cleanup.current=null},[])
  // R3F frame callbacks precede rendering; StagePainted waits for actual canvas paint.
