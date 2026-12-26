@@ -10,6 +10,7 @@ import {CABINET_KEYS} from './sceneControls'
 import {makeTwitter,makeTabletCursor,appleLogo,makeNowPlaying} from './DeviceScreens'
 import {materialMaps,type MaterialKind} from './materials'
 import {concreteUV} from './wallTexture'
+import {nextDeskPreset} from './deskMotion'
 import {SIDE_TABLE,sideTableFrame} from './sideTable'
 const dark='#30302f', metal='#191a1c', wood='#b9895b', fabric='#b8aa95', leaf='#536640'
 export function Box({p,s,c,r=0,rot=[0,0,0],em=0,map,surface,children}:{p:Vec,s:Vec,c:string,r?:number,rot?:Vec,em?:number,map?:THREE.Texture,surface?:MaterialKind,children?:ReactNode}){
@@ -268,22 +269,23 @@ function Microphone({height}:{height:number}){
  </group>
 }
 function DeskControl({height,onHeight}:{height:number,onHeight?:(x:number)=>void}){
- const display=useMemo(()=>{
-  const canvas=document.createElement('canvas');canvas.width=384;canvas.height=240;const c=canvas.getContext('2d')!
+ const scene=useInteractions()
+ const display=useMemo(()=>{const cv=document.createElement('canvas');cv.width=384;cv.height=240;const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;return t},[])
+ useEffect(()=>{
+  const c=(display.image as HTMLCanvasElement).getContext('2d')!
   c.fillStyle='#131419';c.fillRect(0,0,384,240)
   c.textAlign='center';c.fillStyle='#d6e4ff';c.font='bold 56px monospace';c.fillText((height*100).toFixed(1),194,95)
-  c.font='28px sans-serif';c.fillText('⌃',55,90);c.fillText('⌄',55,173);c.fillText('◷',331,91)
-  c.font='26px sans-serif';c.fillText('Ⅰ',144,166);c.fillText('Ⅱ',214,166);c.fillText('Ⅲ',284,166)
-  c.font='20px sans-serif';c.fillStyle='#a6abb5';c.fillText('ELEMENTS',194,214)
-  const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;return t
- },[height])
+  c.font='28px sans-serif';c.fillText('⌃',55,90);c.fillText('⌄',55,173)
+  c.font='26px sans-serif';c.fillText('Ⅰ  74',135,166);c.fillText('Ⅱ  118',260,166)
+  c.font='20px sans-serif';c.fillStyle='#a6abb5';c.fillText('ELEMENTS',194,214);display.needsUpdate=true
+ },[display,Math.round(height*1000)])
  useEffect(()=>()=>display.dispose(),[display])
- const adjust=(delta:number)=>onHeight?.(Math.min(1.20,Math.max(.72,Math.round((height+delta)*100)/100)))
- return <group position={[.785,height+.0015,.255]} rotation={[-Math.PI/2,0,0]}>
+ const select=(e:ThreeEvent<MouseEvent>)=>{if(!scene.enabled||e.delta>11)return;e.stopPropagation();onHeight?.(nextDeskPreset(height))}
+ return <group name="Display da mesa · 74 / 118 cm" position={[.785,height+.0015,.255]} rotation={[-Math.PI/2,0,0]} onClick={scene.enabled?select:undefined}>
  <RoundedPanel position={[0,0,0]} width={.125} height={.078} depth={.003} radius={.012} color="#292a2e"/>
  <RoundedPanel position={[0,0,.002]} width={.113} height={.066} depth={.002} radius={.009} color="#101116"/>
  <mesh position={[0,0,.0035]}><planeGeometry args={[.108,.061]}/><meshStandardMaterial map={display} emissiveMap={display} emissive="#ffffff" emissiveIntensity={.25} roughness={.26}/></mesh>
- {[.01,-.01].map((v,i)=><mesh key={v} position={[-.039,i?-.011:.012,.005]} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();adjust(v)}}><planeGeometry args={[.027,.025]}/><meshBasicMaterial transparent opacity={0} depthWrite={false}/></mesh>)}
+ {scene.enabled&&<mesh position={[0,0,.005]} onPointerDown={e=>e.stopPropagation()}><planeGeometry args={[.132,.085]}/><meshBasicMaterial transparent opacity={0} colorWrite={false} depthWrite={false}/></mesh>}
  </group>
 }
 function Tablet({height}:{height:number}){

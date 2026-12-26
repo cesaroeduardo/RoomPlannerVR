@@ -66,7 +66,7 @@ test('chair blocks real furniture, tucks below raised desktop, and cannot swing 
 
 import {dogLeap,dogCircle,DOG_TIME,JUMP_APPROACH,REST_FRONT_DISTANCE,CIRCLE_RADIUS} from './dogMotion.ts'
 test('dog jumps above couch edge before its paws and torso cross, and clears it on descent',()=>{for(let i=0;i<=100;i++){const u=i/100,j=dogLeap(u,0,.44),x=JUMP_APPROACH+(REST_FRONT_DISTANCE-JUMP_APPROACH)*j.travel;if(x-.22<.46&&x+.23>.46)assert.ok(j.y>=.44-.012,'jump intersects sofa edge at '+u);const k=dogLeap(u,.44,0),z=REST_FRONT_DISTANCE+(JUMP_APPROACH-REST_FRONT_DISTANCE)*k.travel;if(z-.23<.46&&z+.22>.46)assert.ok(k.y>=.44-.012,'descent intersects sofa at '+u)}assert.equal(dogLeap(0,0,.44).y,0);assert.ok(Math.abs(dogLeap(1,0,.44).y-.44)<1e-9)})
-test('dog performs two complete circles without drifting from its resting corner',()=>{assert.equal(dogCircle(1).angle,Math.PI*4);assert.ok(Math.hypot(dogCircle(1).x,dogCircle(1).z)<1e-8);assert.ok(DOG_TIME.circles>DOG_TIME.land);assert.ok(CIRCLE_RADIUS>.09);assert.ok(Math.hypot(dogCircle(.125).x,dogCircle(.125).z)>.13)})
+test('dog performs one complete circle without drifting from its resting corner',()=>{assert.equal(dogCircle(1).angle,Math.PI*2);assert.ok(Math.hypot(dogCircle(1).x,dogCircle(1).z)<1e-8);assert.ok(DOG_TIME.circles>DOG_TIME.land);assert.ok(CIRCLE_RADIUS>.09);assert.ok(Math.hypot(dogCircle(.5).x,dogCircle(.5).z)>.13)})
 import {newSceneStates,changeSceneControl,allCabinetDoors,CABINET_KEYS} from './sceneControls.ts'
 test('scene interactions and sidebar share independent light, display and cabinet states',()=>{const initial=newSceneStates();const s=changeSceneControl(initial,'monitorMain');assert.equal(s.monitorMain,false);assert.equal(s.monitorSecondary,true);const d=changeSceneControl(s,'cabinet2');assert.equal(d.cabinet2,true);assert.equal(d.cabinet0,false);assert.ok(CABINET_KEYS.every(k=>allCabinetDoors(d,true)[k]));assert.equal(changeSceneControl(d,'roomDoor').roomDoor,true);assert.equal(changeSceneControl(d,'ceiling',false).ceiling,false);assert.equal(initial.ceiling,true)})
 import {advanceBlind,blindSlatDistance,blindTransmission,SLAT_COUNT,CLOSED_TILT} from './blindMotion.ts'
@@ -100,6 +100,10 @@ test('mechanical sounds wait for movement, use distinct spatial sources, and pla
  graph.motion('door',0,true);graph.motion('door',0,true);assert.equal(sources.length,5)
  graph.motion('blind',.8,false);graph.motion('blind',0,true);assert.equal(sources.length,7)
  assert.equal(panners[0].positionZ.value,4.91);assert.equal(panners[1].positionZ.value,.04)
+ graph.position('desk',[.38,.8,1.8]);graph.motion('desk',.13,false);assert.equal(sources.length,8);assert.equal(sources[7].loop,true)
+ graph.motion('desk',0,false);assert.equal(sources.length,9)
+ graph.switchClick([1.114,1.225,4.90],true);graph.switchClick([1.114,1.225,4.90],false);assert.equal(sources.length,11)
+ assert.notEqual(sources[9].buffer,sources[10].buffer)
  graph.dispose()
 })
 
@@ -213,8 +217,23 @@ import {CORRIDOR_ENTER,CORRIDOR_EXIT} from './dogMotion.ts'
 test('Poco approaches the doorway from the corridor and curves back out before the door can close',()=>{
  assert.equal(CORRIDOR_ENTER[0].t,DOG_TIME.start)
  assert.equal(CORRIDOR_EXIT.at(-1)!.t,DOG_TIME.end)
- assert.ok(CORRIDOR_ENTER[0].p[0]>ROOM.width&&CORRIDOR_ENTER[0].p[2]>ROOM.length)
+ assert.ok(CORRIDOR_ENTER[0].p[0]>ROOM.door.x+ROOM.door.width&&CORRIDOR_ENTER[0].p[2]>ROOM.length)
  assert.equal(CORRIDOR_ENTER.at(-1)!.p[0],.49)
  assert.deepEqual(CORRIDOR_ENTER.map(v=>v.p),CORRIDOR_EXIT.map(v=>v.p).reverse())
  assert.ok(CORRIDOR_EXIT[0].p[2]>ROOM.length&&CORRIDOR_EXIT[1].p[2]>CORRIDOR_EXIT[0].p[2])
+})
+
+import {dogCirclePose,dogSettle} from './dogMotion.ts'
+import {DESK_PRESETS,nextDeskPreset,deskHeightAt,deskTravelSeconds} from './deskMotion.ts'
+test('Poco finishes one turn with zero gait and a planted root before folding front then rear paws',()=>{
+ const start=dogCirclePose(0,1.4,-2),end=dogCirclePose(1,1.4,-2)
+ assert.equal(start.yaw,1.4);assert.equal(end.yaw,-2)
+ assert.equal(end.angle,Math.PI*2)
+ assert.ok(Math.hypot(end.x,end.z)<1e-8);assert.ok(end.gait<1e-8)
+ const early=dogSettle(.24),late=dogSettle(1);assert.ok(early.front>0&&early.rear===0);assert.equal(late.front,1);assert.equal(late.rear,1);assert.equal(late.curl,1)
+})
+test('desk display switches exactly between 74cm and 118cm using continuous motion',()=>{
+ assert.equal(nextDeskPreset(DESK_PRESETS[0]),DESK_PRESETS[1]);assert.equal(nextDeskPreset(DESK_PRESETS[1]),DESK_PRESETS[0])
+ assert.equal(deskHeightAt(.74,1.18,0),.74);assert.equal(deskHeightAt(.74,1.18,1),1.18)
+ assert.equal(deskHeightAt(.74,1.18,.5),.96);assert.ok(deskTravelSeconds(.74,1.18)>2)
 })

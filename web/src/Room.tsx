@@ -45,9 +45,9 @@ function Floor({detail=false}:{detail?:boolean}){
 }
 function CorridorFloor(){
  const image=useLoader(THREE.TextureLoader,import.meta.env.BASE_URL+'textures/floor-preview.jpg')
- const map=useMemo(()=>{const t=image.clone();t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3.8/2.4,1.35/2.4);t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t},[image])
+ const map=useMemo(()=>{const t=image.clone();t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2.3/2.4,.95/2.4);t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t},[image])
  useEffect(()=>()=>map.dispose(),[map])
- return <mesh name="Trecho de circulação fora do escritório" position={[1.9,-.003,L+.675]} rotation={[-Math.PI/2,0,0]} receiveShadow><planeGeometry args={[3.8,1.35]}/><meshStandardMaterial map={map} color="#b8b5b1" roughness={.62}/></mesh>
+ return <mesh name="Trecho de circulação fora do escritório" position={[1.15,-.003,L+.475]} rotation={[-Math.PI/2,0,0]} receiveShadow><planeGeometry args={[2.3,.95]}/><meshStandardMaterial map={map} color="#b8b5b1" roughness={.62}/></mesh>
 }
 function Window({height,mode,motion,onToggle,audio}:{height:number,mode:LightMode,motion:RefObject<BlindMotion>,onToggle?:()=>void,audio:RefObject<SpatialAudioGraph|null>}){
  const x=WI.x+WI.width/2,y=WI.bottom+WI.height/2
@@ -278,10 +278,11 @@ function localPoint(p:Pose,x:number,y:number,z:number):Vec{
  return [p.x+x*Math.cos(a)+z*Math.sin(a),y,p.z-x*Math.sin(a)+z*Math.cos(a)]
 }
 function SpatialAudioRig({graph,desk,height,view}:{graph:RefObject<SpatialAudioGraph|null>,desk:Pose,height:number,view:View}){
- const {gl,camera}=useThree(),xr=useXR(s=>s.session),pos=useMemo(()=>new THREE.Vector3(),[]),forward=useMemo(()=>new THREE.Vector3(),[]),up=useMemo(()=>new THREE.Vector3(),[]),rotation=useMemo(()=>new THREE.Quaternion(),[]),audioTick=useRef(0)
+ const {gl,camera}=useThree(),xr=useXR(s=>s.session),pos=useMemo(()=>new THREE.Vector3(),[]),forward=useMemo(()=>new THREE.Vector3(),[]),up=useMemo(()=>new THREE.Vector3(),[]),rotation=useMemo(()=>new THREE.Quaternion(),[]),audioTick=useRef(0),previousHeight=useRef(height),deskSpeed=useRef(0)
  useFrame((_,dt)=>{
-  audioTick.current+=dt;if(audioTick.current<1/30)return;audioTick.current=0
-  const audio=graph.current;if(!audio||audio.context.state!=='running')return
+  audioTick.current+=dt;if(audioTick.current<1/30)return;const tick=audioTick.current;audioTick.current=0
+  const audio=graph.current;const speed=(height-previousHeight.current)/Math.max(tick,.001);previousHeight.current=height;deskSpeed.current=deskSpeed.current*.58+speed*.42;if(!audio||audio.context.state!=='running')return
+  audio.mechanical.position('desk',localPoint(desk,0,height-.16,-.17));audio.mechanical.motion('desk',deskSpeed.current,false)
   const cam=xr?gl.xr.getCamera():camera
   cam.getWorldPosition(pos);cam.getWorldDirection(forward);cam.getWorldQuaternion(rotation);up.set(0,1,0).applyQuaternion(rotation)
   // In overview views the virtual listener remains inside the room; in walk/seat/VR it follows the camera.
@@ -295,6 +296,22 @@ function SpatialAudioRig({graph,desk,height,view}:{graph:RefObject<SpatialAudioG
    l.upX.setTargetAtTime(up.x,t,.03);l.upY.setTargetAtTime(up.y,t,.03);l.upZ.setTargetAtTime(up.z,t,.03)
   }else{l.setPosition(pos.x,pos.y,pos.z);l.setOrientation(forward.x,forward.y,forward.z,up.x,up.y,up.z)}
  })
+ return null
+}
+/** Switch clicks reflect actual control transitions, never initial load. */
+function LightFoley({p,desk}:{p:SceneProps,desk:Pose}){
+ const previous=useRef(p.controls)
+ useEffect(()=>{
+  const old=previous.current;previous.current=p.controls
+  const changed=(['ceiling','windowLamp','floorLamp','beforeLamp','keyLight'] as const).filter(k=>old[k]!==p.controls[k])
+  if(!changed.length)return
+  const g=p.spatialAudio.current;if(!g)return
+  const play=()=>{for(const key of changed){
+   const point:Vec=key==='ceiling'?[1.114,1.225,L-.02]:key==='windowLamp'?localPoint(p.layout.console,.75,.82,0):key==='floorLamp'?localPoint(p.layout.lamp,0,.07,0):key==='beforeLamp'?[1.924,.4,.183]:localPoint(desk,-.20,p.height+.84,-.295)
+   g.mechanical.switchClick(point,p.controls[key])
+  }}
+  if(g.context.state==='running')play();else void g.context.resume().then(play).catch(()=>{})
+ },[p.controls,p.spatialAudio,p.layout,desk,p.height])
  return null
 }
 function WebcamAim({layout,height}:{layout:Layout,height:number}){
@@ -362,7 +379,7 @@ function World(p:SceneProps){
   else setFurnitureCount(n=>n+1)
  }
  useEffect(()=>{if(stage===1&&furnitureCount===0&&!before)setFurnitureCount(1)},[stage,furnitureCount,before])
- return <><VRRig/><CameraRig key={p.view+(p.view==='seat'||p.view==='webcam'?p.palette:'')} view={p.view} dragging={dragging} layout={cameraLayout} before={before} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><SpatialAudioRig graph={p.spatialAudio} desk={cameraLayout.desk} height={p.height} view={p.view}/><Lighting mode={p.light} blindMotion={blindMotion} quality={stage>=3} mobile={p.mobile} renderMode={p.renderMode}/>
+ return <><VRRig/><CameraRig key={p.view+(p.view==='seat'||p.view==='webcam'?p.palette:'')} view={p.view} dragging={dragging} layout={cameraLayout} before={before} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><SpatialAudioRig graph={p.spatialAudio} desk={cameraLayout.desk} height={p.height} view={p.view}/><LightFoley p={p} desk={cameraLayout.desk}/><Lighting mode={p.light} blindMotion={blindMotion} quality={stage>=3} mobile={p.mobile} renderMode={p.renderMode}/>
  <Box p={[N/2,-.127,D/2]} s={[N,.25,D]} c="#77746e"/><Box p={[W/2,-.127,(L+D)/2]} s={[W,.25,L-D]} c="#77746e"/>
  {!floorDetailed&&<Suspense fallback={<FloorSurface/>}><Floor/><StagePainted id="floor" onPaint={()=>{if(stage===0){setStage(1);p.onLoadStage('furniture')}}}/></Suspense>}
  {stage>=1&&(before?<Suspense fallback={null}><BeforeFurniture seat={seat} seatActive={p.view==='seat'} light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>{advancing&&<StagePainted id="before-furniture" onPaint={()=>{p.onFurnitureProgress(1);p.onLoadStage('walls');setStage(2)}}/>}</Suspense>:visibleFurniture.map((i,index)=><Suspense key={i.id} fallback={null}><CutawaySurface show={drawFurniture(i.id)}><Movable id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/></CutawaySurface>{advancing&&index===visibleFurniture.length-1&&<StagePainted id={i.id} onPaint={advanceFurniture}/>}</Suspense>))}

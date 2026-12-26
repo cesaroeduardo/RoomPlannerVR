@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type {Pose,Vec} from './geometry'
 import type {SpatialAudioGraph} from './SpatialAudio'
 import {dogFoleyEvents,sniffDip} from './dogFoley'
-import {DOG_TIME as T,JUMP_APPROACH,REST_FRONT_DISTANCE,dogLeap,dogCircle,CORRIDOR_ENTER,CORRIDOR_EXIT} from './dogMotion'
+import {DOG_TIME as T,JUMP_APPROACH,REST_FRONT_DISTANCE,dogLeap,dogCirclePose,dogSettle,CORRIDOR_ENTER,CORRIDOR_EXIT} from './dogMotion'
 
 // Poco: muted cream/isabella merle, medium brown-taupe patches, tan points,
 // pale blue-grey eyes, brown-pink nose and soft hanging ears.
@@ -73,17 +73,17 @@ function route(sofa:Pose,before:boolean):Waypoint[]{
  if(before)first.push({t:5.3,p:[.74,0,4.02]})
  return [...first,{t:T.prep,p:close},{t:T.takeoff,p:close},{t:T.land,p:on},{t:T.circles,p:on},{t:T.exit,p:on},{t:T.exitLand,p:close},{t:14.7,p:before?[.74,0,4.02]:[1.38,0,2.94]},{t:16.2,p:before?[.68,0,3.82]:[.94,0,3.57]},{t:17.6,p:[.49,0,4.42]},...CORRIDOR_EXIT.map(v=>({t:v.t,p:[...v.p] as Vec}))]
 }
-function sample(points:Waypoint[],t:number,sofaRotation:number){
+function sample(points:Waypoint[],t:number,arrivalYaw:number,restYaw:number){
  let i=points.findIndex(v=>v.t>=t);if(i<=0)i=1
  const a=points[i-1],b=points[i],u=THREE.MathUtils.clamp((t-a.t)/(b.t-a.t),0,1)
  const jump=a.p[1]!==b.p[1],paused=a.p===b.p,prep=t>=T.prep&&t<T.takeoff,circle=t>=T.land&&t<T.circles,rest=t>=T.circles&&t<=T.exit
- let p:THREE.Vector3;let dx=b.p[0]-a.p[0],dz=b.p[2]-a.p[2],spin=0
+ let p:THREE.Vector3;let dx=b.p[0]-a.p[0],dz=b.p[2]-a.p[2],spin=0,circleYaw=arrivalYaw,gait=1
  if(jump){const j=dogLeap(u,a.p[1],b.p[1]);p=new THREE.Vector3(...a.p).lerp(new THREE.Vector3(...b.p),j.travel);p.y=j.y}
- else if(circle){const v=dogCircle((t-T.land)/(T.circles-T.land));p=new THREE.Vector3(...a.p);const r=sofaRotation*Math.PI/180;p.x+=v.x*Math.cos(r)+v.z*Math.sin(r);p.z+=-v.x*Math.sin(r)+v.z*Math.cos(r);spin=v.angle}
+ else if(circle){const v=dogCirclePose((t-T.land)/(T.circles-T.land),arrivalYaw,restYaw);p=new THREE.Vector3(...a.p);p.x+=v.x;p.z+=v.z;spin=v.angle;circleYaw=v.yaw;gait=v.gait}
  else if(paused)p=new THREE.Vector3(...a.p)
  else {const prev=points[Math.max(0,i-2)],next=points[Math.min(points.length-1,i+1)],A=new THREE.Vector3(...a.p),B=new THREE.Vector3(...b.p),P=new THREE.Vector3(...prev.p),N=new THREE.Vector3(...next.p),m0=prev.p[1]===a.p[1]?B.clone().sub(P).multiplyScalar(.40):B.clone().sub(A).multiplyScalar(.30),m1=next.p[1]===b.p[1]?N.clone().sub(A).multiplyScalar(.40):B.clone().sub(A).multiplyScalar(.30),u2=u*u,u3=u2*u
   p=A.clone().multiplyScalar(2*u3-3*u2+1).addScaledVector(m0,u3-2*u2+u).addScaledVector(B,-2*u3+3*u2).addScaledVector(m1,u3-u2);let tang=A.clone().multiplyScalar(6*u2-6*u).addScaledVector(m0,3*u2-4*u+1).addScaledVector(B,-6*u2+6*u).addScaledVector(m1,3*u2-2*u);dx=tang.x;dz=tang.z}
- return {p,dx,dz,jump,rest,prep,circle,spin,u}
+ return {p,dx,dz,jump,rest,prep,circle,spin,circleYaw,gait,u}
 
 }
 export default function OfficeDog({requested,sofa,desk,before,onOccupied,audio}:{requested:boolean,sofa:Pose,desk:Pose,before:boolean,onOccupied:(v:boolean)=>void,audio:RefObject<SpatialAudioGraph|null>}){
@@ -109,17 +109,19 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied,audio}:
   else if(requested&&q.t<T.exit)q.t=Math.min(T.hold,q.t+dt)
   else q.t+=dt*q.dir*(requested?1:1.7)
   if(q.t<=T.start&&q.dir<0||q.t>=T.end){q.active=false;q.delay=.72;g.visible=false;onOccupied(false);return}
-  const v=sample(q.points,q.t,sofa.rotation),walk=Math.hypot(v.dx,v.dz)>.01||v.circle,resting=v.rest&&requested,prep=v.prep?Math.sin(Math.PI*v.u):0
+  const approach=q.points.find(w=>w.t===T.takeoff)!.p,landing=q.points.find(w=>w.t===T.land)!.p,baseAngle=Math.atan2(landing[0]-approach[0],landing[2]-approach[2]),restYaw=Math.atan2(desk.x-landing[0],desk.z-landing[2])-1.69
+  const v=sample(q.points,q.t,baseAngle,restYaw),walk=Math.hypot(v.dx,v.dz)>.01||v.circle,resting=v.rest&&requested,prep=v.prep?Math.sin(Math.PI*v.u):0
   const prev=changed?Number.NaN:previousFoley.current;previousFoley.current=q.t
-  g.visible=true;g.position.copy(v.p);if(walk&&!v.jump)g.position.y+=Math.abs(Math.sin(q.t*15))*.010;g.rotation.x=THREE.MathUtils.lerp(g.rotation.x,v.jump?-.23*Math.sin(2*Math.PI*v.u):0,Math.min(1,dt*12))
-  const approach=q.points.find(w=>w.t===T.takeoff)!.p,landing=q.points.find(w=>w.t===T.land)!.p,baseAngle=Math.atan2(landing[0]-approach[0],landing[2]-approach[2])
-  if(v.circle)g.rotation.y=sofa.rotation*Math.PI/180+Math.PI-v.spin
-  else if(walk||v.rest||v.prep){const angle=resting?Math.atan2(desk.x-v.p.x,desk.z-v.p.z)-1.69*lying.current:v.prep?baseAngle+(q.dir<0?Math.PI:0):v.rest?Math.atan2(approach[0]-v.p.x,approach[2]-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<T.start+.12||changed)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
+  g.visible=true;g.position.copy(v.p);if(walk&&!v.jump)g.position.y+=Math.abs(Math.sin(v.circle?v.spin*3:q.t*15))*.010*v.gait;g.rotation.x=THREE.MathUtils.lerp(g.rotation.x,v.jump?-.23*Math.sin(2*Math.PI*v.u):0,Math.min(1,dt*12))
+  if(v.circle)g.rotation.y=v.circleYaw
+  else if(resting)g.rotation.y=restYaw
+  else if(walk||v.rest||v.prep){const angle=v.prep?baseAngle+(q.dir<0?Math.PI:0):v.rest?Math.atan2(approach[0]-v.p.x,approach[2]-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<T.start+.12||changed)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
 
-  lying.current=THREE.MathUtils.lerp(lying.current,resting?1:0,Math.min(1,dt*6));const lie=lying.current
-  shapeFlex.current=THREE.MathUtils.lerp(shapeFlex.current,resting?1:v.circle?-.28:0,Math.min(1,dt*7));const bend=shapeFlex.current
-  if(body.current)body.current.position.y=-.067*lie-.034*prep
-  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-(i%2===0?.88:.62)*Math.sin(Math.PI*v.u):v.prep?(i%2===0?-.45:.80)*prep:walk?Math.sin(phase)*.48:0,baseX=(i<2?-1:1)*(i%2===0?.052:.045),baseZ=i%2===0?.142:-.165,bent=blendCurl(baseX,baseZ,bend);leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.32:1.22)*lie,Math.min(1,dt*20));leg.rotation.y=bent.angle+(i<2?.24:-.24)*lie;leg.position.set(bent.x,.145-.065*lie-.032*prep+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0),bent.z)}
+  const settle=resting?dogSettle((q.t-T.circles)/1.12):null
+  lying.current=settle?settle.body:THREE.MathUtils.lerp(lying.current,0,Math.min(1,dt*6));const lie=lying.current
+  shapeFlex.current=settle?settle.curl:THREE.MathUtils.lerp(shapeFlex.current,v.circle?-.28*v.gait:0,Math.min(1,dt*7));const bend=shapeFlex.current
+  if(body.current){body.current.position.y=-.067*lie-.034*prep;body.current.rotation.x=settle?.14*(settle.front-settle.rear):0}
+  for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const legLie=settle?(i%2===0?settle.front:settle.rear):lie,phase=(v.circle?v.spin*3:q.t*15)+(i===0||i===3?0:Math.PI),angle=v.jump?-(i%2===0?.88:.62)*Math.sin(Math.PI*v.u):v.prep?(i%2===0?-.45:.80)*prep:walk?Math.sin(phase)*.48*v.gait:0,baseX=(i<2?-1:1)*(i%2===0?.052:.045),baseZ=i%2===0?.142:-.165,bent=blendCurl(baseX,baseZ,bend);leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-legLie)+(i%2===0?-1.32:1.22)*legLie,Math.min(1,dt*20));leg.rotation.y=bent.angle+(i<2?.24:-.24)*legLie;leg.position.set(bent.x,.145-.065*legLie-.032*prep+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022*v.gait:0),bent.z)}
   if(tail.current){const bent=blendCurl(0,-.24,bend);tail.current.position.set(bent.x,.175-.104*lie,bent.z);tail.current.rotation.set(-.87*lie,bent.angle-1.20*lie+Math.sin(q.t*17)*.32*(1-lie),0)}
   if(head.current){const bent=blendCurl(0,.256,bend);head.current.position.set(bent.x,.252-.003*lie,bent.z);head.current.rotation.set((walk?Math.sin(q.t*15)*.035:.07*lie+.19*prep)+(requested&&q.dir>0?sniffDip(q.t):0),bent.angle+.29*lie,.055*lie)}
   if(collar.current){const bent=blendCurl(0,.223,bend);collar.current.position.set(bent.x,.217,bent.z);collar.current.rotation.set(1.08,bent.angle,0,'YXZ')}
@@ -127,7 +129,7 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied,audio}:
   const sound=audio.current?.dog
   if(sound){const a=g.rotation.y,x=v.p.x,z=v.p.z
    sound.position([x,v.p.y+.025,z],[x+Math.sin(a)*.36,v.p.y+.22,z+Math.cos(a)*.36])
-   const onFloor=v.p.y<.025&&!v.jump&&!v.circle&&!v.rest,inside=z<=6.15&&z>=0&&x<=3.8&&x>=0
+   const onFloor=v.p.y<.025&&!v.jump&&!v.circle&&!v.rest,inside=z<=5.88&&z>=0&&x<=2.3&&x>=0
    for(const event of dogFoleyEvents(prev,q.t,onFloor,inside,walk&&!v.prep,requested&&q.dir>0))sound.play(event)
   }
 
