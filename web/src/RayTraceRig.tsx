@@ -1,6 +1,7 @@
-import {useEffect,useRef} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {useThree} from '@react-three/fiber'
 import * as THREE from 'three'
+import {StagePainted} from './SceneLoading'
 import {PROBE_SIZE,PROBE_BOUNDS,type ProbeInput} from './raytraceModel'
 
 /** Capture the actual static room triangles. Hidden cutaway surfaces
@@ -68,35 +69,42 @@ function applyProbes(scene:THREE.Scene,texture:THREE.Data3DTexture){
  }
  return ()=>restore.forEach(fn=>fn())
 }
-export default function RayTraceRig({signature,windowPower,ceilingPower,onStatus}:{signature:string,windowPower:number,ceilingPower:number,onStatus:(s:string)=>void}){
- const {scene,gl}=useThree(),cleanup=useRef<(()=>void)|null>(null),failed=useRef(false)
+export default function RayTraceRig({signature,windowPower,ceilingPower,onStatus,onProgress,onReady,initial}:{signature:string,windowPower:number,ceilingPower:number,onStatus:(s:string)=>void,onProgress:(n:number)=>void,onReady:()=>void,initial:boolean}){
+ const {scene,gl}=useThree(),cleanup=useRef<(()=>void)|null>(null),failed=useRef(false),[paintToken,setPaintToken]=useState(0)
+ const ready=useRef(onReady);ready.current=onReady
+ const phase=useRef(initial);phase.current=initial
  useEffect(()=>{
-  if(failed.current)return
-  if(!gl.capabilities.isWebGL2){onStatus('Ray tracing indisponível neste navegador.');return}
-  let worker:Worker|undefined,cancelled=false
-  onStatus('Calculando raios de iluminação…')
+  let worker:Worker|undefined,cancelled=false,timeout=0
+  const mark=()=>{if(!cancelled){onProgress(1);setPaintToken(n=>n+1)}}
+  const fallback=(message:string)=>{if(cancelled)return;window.clearTimeout(timeout);worker?.terminate();cleanup.current?.();cleanup.current=null;onStatus(message);mark()}
+  if(failed.current){mark();return}
+  if(!gl.capabilities.isWebGL2){fallback('Ray tracing indisponível neste navegador.');return}
+  onStatus('Calculando raios de iluminação…');onProgress(0)
+  // Initial scene has already settled. Only later layout edits need debounce.
   const timer=window.setTimeout(()=>{
    try{
     const input=capture(scene,windowPower,ceilingPower)
     if(!input.indices.length)throw Error('Cena vazia')
     worker=new Worker(new URL('./raytrace.worker.ts',import.meta.url),{type:'module'})
+    timeout=window.setTimeout(()=>fallback('Tempo de cálculo excedido. Render padrão mantido.'),30000)
     worker.onmessage=(event)=>{
      if(cancelled)return
-     if(!event.data.ok){cleanup.current?.();cleanup.current=null;onStatus('Não foi possível calcular o ray tracing.');worker?.terminate();return}
-     cleanup.current?.()
+     if(typeof event.data.progress==='number'){onProgress(Math.min(.96,event.data.progress*.96));return}
+     if(!event.data.ok){fallback('Não foi possível calcular o ray tracing.');return}
+     window.clearTimeout(timeout);cleanup.current?.()
      const texture=new THREE.Data3DTexture(event.data.rgba,...PROBE_SIZE);texture.format=THREE.RGBAFormat;texture.type=THREE.UnsignedByteType;texture.minFilter=texture.magFilter=THREE.LinearFilter;texture.unpackAlignment=1;texture.needsUpdate=true
      const remove=applyProbes(scene,texture),previous=gl.debug.onShaderError
      cleanup.current=()=>{gl.debug.onShaderError=previous;remove();texture.dispose()}
-     // Recover to the standard renderer if a mobile GPU rejects the shader.
-     gl.debug.onShaderError=(...args)=>{previous?.(...args);queueMicrotask(()=>{if(cancelled)return;cleanup.current?.();cleanup.current=null;failed.current=true;onStatus('GPU incompatível. Render padrão mantido.')})}
-     onStatus('Ativo · oclusão e luz indireta');worker?.terminate()
+     gl.debug.onShaderError=(...args)=>{previous?.(...args);queueMicrotask(()=>{if(cancelled)return;failed.current=true;fallback('GPU incompatível. Render padrão mantido.')})}
+     onStatus('Ativo · oclusão e luz indireta');worker?.terminate();mark()
     }
-    worker.onerror=()=>{if(!cancelled){cleanup.current?.();cleanup.current=null;onStatus('Ray tracing indisponível neste dispositivo.');}worker?.terminate()}
+    worker.onerror=()=>fallback('Ray tracing indisponível neste dispositivo.')
     worker.postMessage(input,[input.positions.buffer,input.colors.buffer,input.indices.buffer])
-   }catch{if(!cancelled)onStatus('Ray tracing indisponível neste dispositivo.');worker?.terminate()}
-  },850)
-  return()=>{cancelled=true;window.clearTimeout(timer);worker?.terminate()}
- },[signature,windowPower,ceilingPower,scene,gl,onStatus])
+   }catch{fallback('Ray tracing indisponível neste dispositivo.')}
+  },phase.current?60:850)
+  return()=>{cancelled=true;window.clearTimeout(timer);window.clearTimeout(timeout);worker?.terminate()}
+ },[signature,windowPower,ceilingPower,scene,gl,onStatus,onProgress])
  useEffect(()=>()=>{cleanup.current?.();cleanup.current=null},[])
- return null
+ // R3F frame callbacks precede rendering; StagePainted waits for actual canvas paint.
+ return paintToken>0?<StagePainted id={'raytrace-'+paintToken} onPaint={()=>ready.current()}/>:null
 }

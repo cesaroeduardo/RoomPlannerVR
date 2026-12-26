@@ -2,12 +2,13 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {useFrame} from '@react-three/fiber'
 import {useProgress} from '@react-three/drei'
 
-export type LoadStage='floor'|'furniture'|'walls'|'detail'|'ready'
+export type LoadStage='floor'|'furniture'|'walls'|'detail'|'raytrace'|'ready'
 const info:Record<LoadStage,{from:number,to:number,label:string}>={
  floor:{from:0,to:20,label:'Carregando piso…'},
  furniture:{from:20,to:65,label:'Montando móveis…'},
  walls:{from:65,to:86,label:'Montando paredes e teto…'},
- detail:{from:86,to:99,label:'Refinando texturas e iluminação…'},
+ detail:{from:86,to:94,label:'Refinando texturas e iluminação…'},
+ raytrace:{from:94,to:99,label:'Calculando ray tracing…'},
  ready:{from:100,to:100,label:'Pronto'}
 }
 type ReadyProps={onReady:(ready:boolean)=>void}
@@ -19,9 +20,9 @@ export function StagePainted({id,onPaint}:{id:string,onPaint:()=>void}){
  useFrame(()=>{if(scheduled.current)return;scheduled.current=true;frame.current=requestAnimationFrame(()=>{paint.current=requestAnimationFrame(()=>callback.current())})})
  return null
 }
-export function SceneLoading({stage,furnitureProgress}:{stage:LoadStage,furnitureProgress:number}){
+export function SceneLoading({stage,furnitureProgress,rayProgress}:{stage:LoadStage,furnitureProgress:number,rayProgress:number}){
  const {loaded,total}=useProgress(),{from,to,label}=info[stage]
- const target=stage==='ready'?100:stage==='furniture'?from+(to-from)*furnitureProgress:Math.min(to-1,Math.max(from,from+(to-from)*Math.min(.95,total?loaded/total:0)))
+ const target=stage==='ready'?100:stage==='furniture'?from+(to-from)*furnitureProgress:stage==='raytrace'?from+(to-from)*Math.max(0,Math.min(1,rayProgress)):Math.min(to-1,Math.max(from,from+(to-from)*Math.min(.95,total?loaded/total:0)))
  const [percent,setPercent]=useState(0),displayed=stage==='ready'?100:Math.round(percent)
  // Real stage boundaries drive percentages; smooth changes without moving backwards.
  useEffect(()=>{const timer=window.setTimeout(()=>setPercent(p=>Math.min(100,Math.max(p,Math.min(target,p+Math.max(1,Math.ceil((target-p)*.16)))))),65);return()=>window.clearTimeout(timer)},[percent,target])

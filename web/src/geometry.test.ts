@@ -175,7 +175,7 @@ import {traceProbes} from './raytraceCore.ts'
 test('actual BVH rays detect nearby geometry and reduce indirect visibility',()=>{
  const g=new THREE.BoxGeometry(1.4,2,.1);g.translate(1.4,1,2.46)
  const positions=Float32Array.from(g.attributes.position.array),indices=Uint32Array.from(g.index!.array),colors=new Float32Array(positions.length).fill(.5)
- const bytes=traceProbes({positions,indices,colors,windowPower:0,ceilingPower:0})
+ const progress:number[]=[];const bytes=traceProbes({positions,indices,colors,windowPower:0,ceilingPower:0},v=>progress.push(v));assert.ok(progress.length>2);assert.equal(progress.at(-1),1);assert.ok(progress.every((p,i)=>i===0||p>=progress[i-1]))
  const [nx,ny,nz]=PROBE_SIZE,at=(x:number,y:number,z:number)=>bytes[((z*ny+y)*nx+x)*4+3]
  assert.equal(bytes.length,nx*ny*nz*4)
  // Near the box face is occluded; an empty corner is fully visible.
