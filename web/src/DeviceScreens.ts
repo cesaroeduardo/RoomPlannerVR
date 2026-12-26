@@ -46,3 +46,34 @@ export function makeTabletCursor(){
 export function appleLogo(){
  const cv=canvas(128,128),c=cv.getContext('2d')!;c.fillStyle='#44484d';c.beginPath();c.moveTo(65,38);c.bezierCurveTo(49,22,20,33,17,59);c.bezierCurveTo(13,83,29,112,48,112);c.bezierCurveTo(57,112,61,104,68,104);c.bezierCurveTo(76,104,80,112,91,111);c.bezierCurveTo(102,110,111,96,117,78);c.bezierCurveTo(94,69,94,49,111,39);c.bezierCurveTo(91,25,78,32,65,38);c.fill();c.beginPath();c.moveTo(65,27);c.bezierCurveTo(66,12,80,3,94,4);c.bezierCurveTo(92,19,81,30,65,27);c.fill();return tex(cv)
 }
+
+/** Portrait now-playing card, drawn into the actual secondary monitor texture. */
+export function makeNowPlaying(photo:HTMLImageElement){
+ const cv=canvas(640,1100),c=cv.getContext('2d')!,texture=tex(cv)
+ const update=(title:string,time:number,duration:number)=>{
+  const aspect=cv.width/cv.height,pa=photo.width/photo.height
+  const sw=pa>aspect?photo.height*aspect:photo.width,sh=pa>aspect?photo.height:photo.width/aspect
+  c.drawImage(photo,(photo.width-sw)/2,(photo.height-sh)/2,sw,sh,0,0,640,1100)
+  rect(c,0,0,640,1100,'rgba(0,0,0,.24)')
+  rect(c,28,282,584,552,'#161719',24)
+  draw(c,'Tocando na Alexa',58,328,24,'#a8acb2',true)
+  const grad=c.createLinearGradient(58,354,582,534);grad.addColorStop(0,'#373b43');grad.addColorStop(1,'#787161')
+  c.fillStyle=grad;c.beginPath();c.roundRect(58,350,524,178,18);c.fill()
+  // Neutral artwork, independent of any recording or service.
+  c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=2
+  for(let i=0;i<7;i++){c.beginPath();c.arc(320,439,22+i*10,0,Math.PI*2);c.stroke()}
+  draw(c,'♪',302,463,65,'#ffffff')
+  const name=title.replace(/\.[a-zA-Z0-9]{2,5}$/,'')||'Reggae instrumental'
+  c.save();c.beginPath();c.rect(58,548,524,58);c.clip();draw(c,name,58,580,32,'#f4f4f4',true);c.restore()
+  draw(c,title?'Arquivo local':'Demonstração original',58,614,24,'#a0a0a0')
+  const total=Number.isFinite(duration)&&duration>0?duration:0,progress=total?Math.min(1,Math.max(0,time/total)):0
+  rect(c,58,644,524,7,'#484a4e',4);rect(c,58,644,524*progress,7,'#ededed',4)
+  const stamp=(t:number)=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+  draw(c,stamp(time),58,679,22,'#b4b4b4');c.textAlign='right';draw(c,total?stamp(total):'–:–',582,679,22,'#b4b4b4');c.textAlign='left'
+  c.fillStyle='#ededed';c.beginPath();c.arc(320,754,42,0,2*Math.PI);c.fill()
+  rect(c,305,736,11,36,'#202124',2);rect(c,324,736,11,36,'#202124',2)
+  texture.needsUpdate=true
+ }
+ update('',0,0)
+ return {texture,update}
+}

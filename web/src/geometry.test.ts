@@ -116,3 +116,10 @@ test('Poco Foley follows paw contact and sniff timing, with no idle, outside, or
  assert.deepEqual(dogFoleyEvents(2,11.5,true,true,true,true),[])
  assert.ok(sniffDip(2.07)>.1);assert.equal(sniffDip(11.5),0)
 })
+
+import {reflectionPaths} from './RoomReflections.ts'
+test('room reflections use six boundary images and update delay with listener position',()=>{
+ const a=reflectionPaths([.5,1,2],[1.4,1.3,3]),b=reflectionPaths([.5,1,2],[.6,1.1,2.2])
+ assert.equal(a.length,6);assert.deepEqual(a[0].image,[-.5,1,2]);assert.deepEqual(a[1].image,[5.1,1,2])
+ assert.ok(a.every(p=>p.delay>=.001&&p.delay<.05&&p.gain<.1));assert.notEqual(a[1].delay,b[1].delay)
+})

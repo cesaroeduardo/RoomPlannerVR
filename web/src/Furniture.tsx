@@ -3,10 +3,10 @@ import {RoundedBox,useTexture} from '@react-three/drei'
 import * as THREE from 'three'
 import type {ItemId,Vec} from './geometry'
 import HingedDoor from './HingedDoor'
-import type {ThreeEvent} from '@react-three/fiber'
+import {useFrame,type ThreeEvent} from '@react-three/fiber'
 import {useInteractions,sceneClick} from './SceneInteractions'
 import {CABINET_KEYS} from './sceneControls'
-import {makeTwitter,makeTabletCursor,appleLogo} from './DeviceScreens'
+import {makeTwitter,makeTabletCursor,appleLogo,makeNowPlaying} from './DeviceScreens'
 import {materialMaps,type MaterialKind} from './materials'
 const dark='#30302f', metal='#191a1c', wood='#b9895b', fabric='#b8aa95', leaf='#536640'
 export function Box({p,s,c,r=0,rot=[0,0,0],em=0,map,surface,children}:{p:Vec,s:Vec,c:string,r?:number,rot?:Vec,em?:number,map?:THREE.Texture,surface?:MaterialKind,children?:ReactNode}){
@@ -199,9 +199,15 @@ function Monitor({p,w,h,angle=0,model}:{p:Vec,w:number,h:number,angle?:number,mo
  const [source,avatar]=useTexture([import.meta.env.BASE_URL+'textures/moraine-lake.jpg',import.meta.env.BASE_URL+'textures/cesaroeduardo-x-avatar.jpg'])
  const landscape=useMemo(()=>{if(!benq)return makeTwitter(source.image as HTMLImageElement,avatar.image as HTMLImageElement);const t=source.clone(),aspect=(w-bezel)/(h-bezel-.006),photo=source.image.width/source.image.height;t.repeat.set(aspect/photo,1);t.offset.set((1-t.repeat.x)/2,0);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.needsUpdate=true;return t},[source,avatar,benq,w,h,bezel])
  useEffect(()=>()=>landscape.dispose(),[landscape])
+ const player=useMemo(()=>benq?makeNowPlaying(source.image as HTMLImageElement):null,[benq,source])
+ useEffect(()=>()=>player?.texture.dispose(),[player])
+ const playing=benq&&powered&&scene.alexaPlaying,screen=playing&&player?player.texture:landscape,lastUpdate=useRef(-1)
+ useEffect(()=>{if(playing&&player){const a=scene.audioElement.current;player.update(scene.alexaTitle,a?.currentTime??0,a?.duration??0);lastUpdate.current=-1}},[playing,player,scene.alexaTitle,scene.audioElement])
+ useFrame(()=>{if(!playing||!player)return;const a=scene.audioElement.current,t=a?.currentTime??0;if(Math.abs(t-lastUpdate.current)<.35)return;lastUpdate.current=t;player.update(scene.alexaTitle,t,a?.duration??0)})
+ const clickPlayer=playing&&scene.enabled?(e:ThreeEvent<MouseEvent>)=>{const u=e.uv;if(!u||e.delta>5)return;if(Math.hypot((u.x-.5)*640,((1-u.y)-754/1100)*1100)<65){e.stopPropagation();scene.onAlexa()}}:undefined
  return <group position={p} rotation={[0,angle,0]} onClick={sceneClick(scene,monitorId)}>
  <Box p={[0,0,0]} s={[w,h,depth]} c={benq?'#151515':'#1d1e20'} r={.009} surface="plastic"/>
- <mesh position={[0,.004,depth/2+.001]}><planeGeometry args={[w-bezel,h-bezel-.006]}/><meshStandardMaterial map={powered?landscape:null} emissiveMap={powered?landscape:null} color={powered?"#ffffff":"#101215"} emissive={powered?"#ffffff":"#000000"} emissiveIntensity={powered?.32:0} roughness={.35}/></mesh>
+ <mesh name={benq?'Monitor secundário':'Monitor principal'} onClick={clickPlayer} position={[0,.004,depth/2+.001]}><planeGeometry args={[w-bezel,h-bezel-.006]}/><meshStandardMaterial map={powered?screen:null} emissiveMap={powered?screen:null} color={powered?"#ffffff":"#101215"} emissive={powered?"#ffffff":"#000000"} emissiveIntensity={powered?.32:0} roughness={.35}/></mesh>
  {!benq&&<Box p={[0,-.028,-.032]} s={[w*.55,h*.56,.037]} c="#252628" r={.012} surface="plastic"/>}
  <Box p={[0,-h*.5+.010,depth/2+.003]} s={[w*.17,.003,.001]} c={benq?'#777777':'#bababa'}/>
  <Box p={[0,-h*.5-.050,-.025]} s={[.042,.10,.045]} c={metal} surface="metal"/>

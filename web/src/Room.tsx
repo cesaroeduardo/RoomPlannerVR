@@ -20,7 +20,7 @@ export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
 export type Cutaway='auto'|'all'|'none'
 export const xrStore=createXRStore({emulate:false,offerSession:false})
-export type SceneProps={spatialAudio:RefObject<SpatialAudioGraph|null>,onAlexa:()=>void,alexaPlaying:boolean,controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
+export type SceneProps={spatialAudio:RefObject<SpatialAudioGraph|null>,onAlexa:()=>void,alexaPlaying:boolean,alexaTitle:string,audioElement:RefObject<HTMLAudioElement|null>,controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
 const {width:W,length:L,notchX:N,notchZ:D,wall:T,ceiling:H,drop:B,door:DO,window:WI}=ROOM
 const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
@@ -257,6 +257,7 @@ function SpatialAudioRig({graph,desk,height,view}:{graph:RefObject<SpatialAudioG
   // In overview views the virtual listener remains inside the room; in walk/seat/VR it follows the camera.
   if(!xr&&(view==='orbit'||view==='top'))pos.set(W/2,1.45,L/2)
   const [x,y,z]=localPoint(desk,.795,height+.044,-.235),t=audio.context.currentTime,l=audio.context.listener,p=audio.panner
+  audio.reflections.update([x,y,z],[pos.x,pos.y,pos.z])
   if(p.positionX){p.positionX.setTargetAtTime(x,t,.03);p.positionY.setTargetAtTime(y,t,.03);p.positionZ.setTargetAtTime(z,t,.03)}else p.setPosition(x,y,z)
   if(l.positionX){
    l.positionX.setTargetAtTime(pos.x,t,.03);l.positionY.setTargetAtTime(pos.y,t,.03);l.positionZ.setTargetAtTime(pos.z,t,.03)
@@ -326,4 +327,4 @@ function World(p:SceneProps){
  {!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}
  </>
 }
-export default function Room(p:SceneProps){return <SceneInteractions.Provider value={{state:p.controls,enabled:!p.edit,toggle:p.toggleControl,onAlexa:p.onAlexa,alexaPlaying:p.alexaPlaying}}><XR store={xrStore}><World {...p}/></XR></SceneInteractions.Provider>}
+export default function Room(p:SceneProps){return <SceneInteractions.Provider value={{state:p.controls,enabled:!p.edit,toggle:p.toggleControl,onAlexa:p.onAlexa,alexaPlaying:p.alexaPlaying,alexaTitle:p.alexaTitle,audioElement:p.audioElement}}><XR store={xrStore}><World {...p}/></XR></SceneInteractions.Provider>}

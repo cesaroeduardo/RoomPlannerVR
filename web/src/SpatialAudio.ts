@@ -1,7 +1,8 @@
+import {createRoomReflections} from './RoomReflections'
 import {createDogAudio,type DogAudio} from './DogAudio'
 import {createMechanicalAudio,type MechanicalAudio} from './MechanicalAudio'
 /** An audio graph for the user's own audio file. No remote media is loaded. */
-export type SpatialAudioGraph={context:AudioContext,panner:PannerNode,master:GainNode,mechanical:MechanicalAudio,dog:DogAudio,dispose:()=>void}
+export type SpatialAudioGraph={context:AudioContext,panner:PannerNode,master:GainNode,mechanical:MechanicalAudio,dog:DogAudio,reflections:ReturnType<typeof createRoomReflections>,dispose:()=>void}
 
 export function createSpatialAudio(audio:HTMLAudioElement,volume:number):SpatialAudioGraph{
  const Context=window.AudioContext??(window as Window&{webkitAudioContext?:typeof AudioContext}).webkitAudioContext
@@ -15,7 +16,7 @@ export function createSpatialAudio(audio:HTMLAudioElement,volume:number):Spatial
  panner.rolloffFactor=.8
  const master=context.createGain();master.gain.value=volume
  const dry=context.createGain();dry.gain.value=.88
- const wet=context.createGain();wet.gain.value=.12
+ const wet=context.createGain();wet.gain.value=.085
  // Short, diffuse room response approximates a small furnished office.
  const convolver=context.createConvolver()
  const impulse=context.createBuffer(2,Math.round(context.sampleRate*.34),context.sampleRate)
@@ -36,7 +37,8 @@ export function createSpatialAudio(audio:HTMLAudioElement,volume:number):Spatial
  const mechanicalReverb=context.createConvolver();mechanicalReverb.buffer=impulse
  const mechanical=createMechanicalAudio(context,mechanicalReverb)
  const dog=createDogAudio(context,mechanicalReverb)
- return {context,panner,master,mechanical,dog,dispose:()=>{dog.dispose();mechanical.dispose();mechanicalReverb.disconnect();source.disconnect();panner.disconnect();dry.disconnect();convolver.disconnect();wet.disconnect();master.disconnect();void context.close().catch(()=>{})}}
+ const reflections=createRoomReflections(context,source,master)
+ return {context,panner,master,mechanical,dog,reflections,dispose:()=>{reflections.dispose();dog.dispose();mechanical.dispose();mechanicalReverb.disconnect();source.disconnect();panner.disconnect();dry.disconnect();convolver.disconnect();wet.disconnect();master.disconnect();void context.close().catch(()=>{})}}
 }
 
 /** All audio bytes stay on this device in browser storage. */
