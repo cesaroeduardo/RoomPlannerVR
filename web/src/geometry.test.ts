@@ -123,3 +123,23 @@ test('room reflections use six boundary images and update delay with listener po
  assert.equal(a.length,6);assert.deepEqual(a[0].image,[-.5,1,2]);assert.deepEqual(a[1].image,[5.1,1,2])
  assert.ok(a.every(p=>p.delay>=.001&&p.delay<.05&&p.gain<.1));assert.notEqual(a[1].delay,b[1].delay)
 })
+
+import * as THREE from 'three'
+import {hideFromCamera} from './CutawayShadow.ts'
+import {roomLightLevels,sunlightPosition,SUN_TARGET} from './LightingModel.ts'
+test('cutaway hides surfaces from the main pass but preserves their actual shadow casters',()=>{
+ const group=new THREE.Group(),mat=new THREE.MeshStandardMaterial(),mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),mat);mesh.castShadow=true;group.add(mesh)
+ const raycast=mesh.raycast,restore=hideFromCamera(group)
+ assert.equal(group.visible,true);assert.equal(mesh.visible,true);assert.equal(mat.visible,true);assert.equal(mesh.castShadow,true)
+ assert.equal(mat.colorWrite,false);assert.equal(mat.depthWrite,false);assert.notEqual(mesh.raycast,raycast)
+ restore();assert.equal(mat.depthWrite,true);assert.equal(mat.colorWrite,true);assert.equal(mesh.raycast,raycast)
+ mesh.geometry.dispose();mat.dispose()
+})
+test('daylight follows blind position and the measured window, never camera zoom',()=>{
+ for(const mode of ['day','sunset','night'] as const){
+  const s=sunlightPosition(mode),a=SUN_TARGET,u=-s[2]/(a[2]-s[2]),x=s[0]+(a[0]-s[0])*u,y=s[1]+(a[1]-s[1])*u
+  assert.ok(x>ROOM.window.x&&x<ROOM.window.x+ROOM.window.width);assert.ok(y>ROOM.window.bottom&&y<ROOM.window.bottom+ROOM.window.height)
+  assert.ok(roomLightLevels(mode,.95,true).window>roomLightLevels(mode,.05,true).window)
+  assert.equal(roomLightLevels(mode,.8,false).ceilingDirect,0)
+ }
+})
