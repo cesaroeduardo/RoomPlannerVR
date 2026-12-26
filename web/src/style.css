@@ -170,3 +170,13 @@ select option{background:#242424;color:#f2f2f2}
 
 .scene-loading.loading-complete{animation:scene-ready-fade .26s .19s both ease-out;pointer-events:none}
 @keyframes scene-ready-fade{to{opacity:0}}
+
+/* The real native file input covers its label. No synthetic click or hidden
+   picker is needed in iOS Safari/the embedded mobile browser. */
+.audio-file-picker{position:relative;flex:1;min-width:0;background:var(--secondary);border:1px solid #ffffff09;border-radius:8px;color:#e1e1e3;padding:8px 4px;font-size:11px;display:inline-flex;justify-content:center;align-items:center;gap:5px;cursor:pointer;touch-action:manipulation}
+.audio-file-picker:hover,.audio-file-picker:focus-within{background:#383838}
+.audio-file-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;touch-action:manipulation;font-size:16px}
+.audio-note{font-size:11px;line-height:1.5;color:#b9b9be;margin:8px 0 0;overflow-wrap:anywhere}
+.audio-note.audio-error{color:#efa6a3}
+.audio-title{overflow-wrap:anywhere}
+.mobile-shell .audio-file-picker,.mobile-shell .file-actions button{min-height:42px}

@@ -29,16 +29,17 @@ export function createSpatialAudio(audio:HTMLAudioElement,volume:number):Spatial
   }
  }
  convolver.buffer=impulse
- const source=context.createMediaElementSource(audio)
- source.connect(panner)
+ const input=context.createGain()
+ input.connect(panner)
  panner.connect(dry).connect(master)
  panner.connect(convolver).connect(wet).connect(master)
  master.connect(context.destination)
  const mechanicalReverb=context.createConvolver();mechanicalReverb.buffer=impulse
  const mechanical=createMechanicalAudio(context,mechanicalReverb)
  const dog=createDogAudio(context,mechanicalReverb)
- const reflections=createRoomReflections(context,source,master)
- return {context,panner,master,mechanical,dog,reflections,dispose:()=>{reflections.dispose();dog.dispose();mechanical.dispose();mechanicalReverb.disconnect();source.disconnect();panner.disconnect();dry.disconnect();convolver.disconnect();wet.disconnect();master.disconnect();void context.close().catch(()=>{})}}
+ const reflections=createRoomReflections(context,input,master)
+ const source=context.createMediaElementSource(audio);source.connect(input)
+ return {context,panner,master,mechanical,dog,reflections,dispose:()=>{reflections.dispose();dog.dispose();mechanical.dispose();mechanicalReverb.disconnect();source.disconnect();input.disconnect();panner.disconnect();dry.disconnect();convolver.disconnect();wet.disconnect();master.disconnect();void context.close().catch(()=>{})}}
 }
 
 /** All audio bytes stay on this device in browser storage. */
@@ -46,6 +47,7 @@ const DB='roomplanner-alexa',STORE='audio',KEY='local-track'
 async function withAudioStore<T>(mode:IDBTransactionMode,action:(store:IDBObjectStore)=>IDBRequest<T>):Promise<T>{
  return new Promise((resolve,reject)=>{
   const open=indexedDB.open(DB,1)
+  open.onblocked=()=>reject(new Error('Armazenamento bloqueado'))
   open.onupgradeneeded=()=>{if(!open.result.objectStoreNames.contains(STORE))open.result.createObjectStore(STORE)}
   open.onerror=()=>reject(open.error)
   open.onsuccess=()=>{
@@ -58,5 +60,5 @@ async function withAudioStore<T>(mode:IDBTransactionMode,action:(store:IDBObject
 }
 export type LocalTrack={name:string,blob:Blob}
 export const savedAudio=()=>withAudioStore<LocalTrack|undefined>('readonly',s=>s.get(KEY))
-export const saveAudio=(file:File)=>withAudioStore<IDBValidKey>('readwrite',s=>s.put({name:file.name,blob:file},KEY))
+export const saveAudio=(track:LocalTrack)=>withAudioStore<IDBValidKey>('readwrite',s=>s.put(track,KEY))
 export const removeAudio=()=>withAudioStore<undefined>('readwrite',s=>s.delete(KEY) as IDBRequest<undefined>)

@@ -143,3 +143,15 @@ test('daylight follows blind position and the measured window, never camera zoom
   assert.equal(roomLightLevels(mode,.8,false).ceilingDirect,0)
  }
 })
+
+import {localAudioMime,prepareLocalAudio} from './localAudioFile.ts'
+test('iOS generic MP3 files are accepted and normalized without uploading bytes',async()=>{
+ assert.equal(localAudioMime('Outra Vida.MP3','application/octet-stream'),'audio/mpeg')
+ assert.equal(localAudioMime('track.mp3',''),'audio/mpeg')
+ assert.equal(localAudioMime('rec.m4a',''),'audio/mp4')
+ assert.equal(localAudioMime('document.pdf','application/pdf'),'')
+ const track=await prepareLocalAudio(new File([new Uint8Array([255,251,0,0])],'test.mp3',{type:'application/octet-stream'}))
+ assert.equal(track.name,'test.mp3');assert.equal(track.blob.type,'audio/mpeg');assert.deepEqual([...new Uint8Array(await track.blob.arrayBuffer())],[255,251,0,0])
+ await assert.rejects(prepareLocalAudio(new File([],'test.mp3')))
+ await assert.rejects(prepareLocalAudio(new File(['not audio'],'document.pdf',{type:'application/pdf'})))
+})

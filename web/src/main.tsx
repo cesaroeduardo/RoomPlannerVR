@@ -6,6 +6,7 @@ import {AREA,ROOM,ITEMS,OUTLETS,DEFAULT_LAYOUT,STORAGE,V4_STORAGE,V3_STORAGE,PRE
 import './style.css'
 import {SceneLoading,ScenePending,type LoadStage} from './SceneLoading'
 import {createSpatialAudio,savedAudio,saveAudio,removeAudio,type SpatialAudioGraph,type LocalTrack} from './SpatialAudio'
+import {prepareLocalAudio,AUDIO_ACCEPT} from './localAudioFile'
 import {newSceneStates,changeSceneControl,allCabinetDoors,CABINET_KEYS,type SceneControl} from './sceneControls'
 import {LayoutGrid,Compass,ArrowUp,ArrowDown,ArrowLeft,ArrowRight,PersonStanding,PanelRightOpen,PanelRightClose,X,RotateCcw,RotateCw,Download,Upload,RefreshCcw,ChevronDown,Camera,Maximize,Minimize,SlidersHorizontal,Check,Smartphone,Menu,Play,Pause} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
@@ -19,6 +20,7 @@ function Seg<T extends string>({options,value,onChange}:{options:{value:T,label:
 const DEMO_AUDIO=import.meta.env.BASE_URL+'audio/alexa-demo.mp3'
 const MOBILE_LAYOUT='(max-width: 850px), (any-pointer: coarse) and (max-width: 1366px)'
 function App(){
+ const [alexaNote,setAlexaNote]=useState(''),[alexaLoading,setAlexaLoading]=useState(false),[audioError,setAudioError]=useState(false)
  const [loadStage,setLoadStage]=useState<LoadStage>('floor'),[furnitureProgress,setFurnitureProgress]=useState(0),[showLoading,setShowLoading]=useState(true)
  const [view,setView]=useState<View>('orbit'),[palette,setPalette]=useState<Palette>('project'),[light,setLight]=useState<LightMode>('sunset'),[controls,setControls]=useState(newSceneStates),[keyLightBrightness,setKeyLightBrightness]=useState(45),[keyLightTemperature,setKeyLightTemperature]=useState(4500),[cutaway,setCutaway]=useState<Cutaway>('auto'),[dimensions,setDimensions]=useState(false),[outlets,setOutlets]=useState(false),[height,setHeight]=useState(.76),[dogInside,setDogInside]=useState(false),[blindHeight,setBlindHeight]=useState(100),[edit,setEdit]=useState(false),[selected,setSelected]=useState<ItemId|null>(null),[layout,setLayout]=useState<Layout>(initialLayout),[mobile,setMobile]=useState(()=>window.matchMedia(MOBILE_LAYOUT).matches),[sidebar,setSidebar]=useState(()=>!window.matchMedia(MOBILE_LAYOUT).matches),[viewMenu,setViewMenu]=useState(false),[step,setStep]=useState(90),[status,setStatus]=useState(''),[vr,setVr]=useState(false),[lookMode,setLookMode]=useState<LookMode>('idle'),[full,setFull]=useState(false),[gyroEnabled,setGyroEnabled]=useState(false),[sceneReady,setSceneReady]=useState(false),[sheetPercent,setSheetPercent]=useState(50),[sheetDragging,setSheetDragging]=useState(false),[alexaPlaying,setAlexaPlaying]=useState(false),[alexaFileName,setAlexaFileName]=useState(''),[alexaVolume,setAlexaVolume]=useState(55)
  useEffect(()=>{if(!sceneReady){setShowLoading(true);return}const timer=window.setTimeout(()=>setShowLoading(false),460);return()=>window.clearTimeout(timer)},[sceneReady])
@@ -58,21 +60,22 @@ function App(){
    setGyroEnabled(true)
   }catch{setStatus('Não foi possível acessar o giroscópio.')}
  }
- const audioRef=useRef<HTMLAudioElement>(null),audioFileRef=useRef<HTMLInputElement>(null),audioUrl=useRef<string|null>(null),spatialAudio=useRef<SpatialAudioGraph|null>(null)
+ const audioRef=useRef<HTMLAudioElement>(null),audioFileRef=useRef<HTMLInputElement>(null),audioUrl=useRef<string|null>(null),audioImport=useRef(0),spatialAudio=useRef<SpatialAudioGraph|null>(null)
  const setAudioFile=(track:LocalTrack)=>{
   const audio=audioRef.current;if(!audio)return
-  audio.pause();if(audioUrl.current)URL.revokeObjectURL(audioUrl.current)
-  audioUrl.current=URL.createObjectURL(track.blob);audio.src=audioUrl.current;setAlexaFileName(track.name)
+  audio.pause();const previous=audioUrl.current
+  audioUrl.current=URL.createObjectURL(track.blob);audio.src=audioUrl.current;audio.load();if(previous)URL.revokeObjectURL(previous);setAlexaFileName(track.name);setAudioError(false)
  }
  useEffect(()=>{
   let active=true
-  void savedAudio().then(track=>{if(active&&track&&!audioUrl.current)setAudioFile(track)}).catch(()=>{})
+  void savedAudio().then(track=>{if(active&&track&&!audioUrl.current&&audioImport.current===0){setAudioFile(track);setAlexaNote('Arquivo salvo neste dispositivo. Toque em Tocar.')}}).catch(()=>{})
   return()=>{active=false;if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);spatialAudio.current?.dispose()}
  },[])
  useEffect(()=>{const g=spatialAudio.current;if(g)g.master.gain.setTargetAtTime(alexaVolume/100,g.context.currentTime,.04)},[alexaVolume])
  // Unlock Web Audio on a real gesture, including scene clicks and sliders.
  useEffect(()=>{
-  const unlock=()=>{
+  const unlock=(event:Event)=>{
+   if((event.target as HTMLElement|null)?.matches?.('input[type=file]'))return
    const audio=audioRef.current;if(!audio)return
    try{if(!spatialAudio.current)spatialAudio.current=createSpatialAudio(audio,alexaVolume/100)
     if(spatialAudio.current.context.state!=='running')void spatialAudio.current.context.resume().catch(()=>{})
@@ -82,27 +85,35 @@ function App(){
   return()=>{for(const event of ['pointerdown','pointerup','click','keydown','touchend'])window.removeEventListener(event,unlock,true)}
  },[alexaVolume])
  const startAudio=()=>{
-  const audio=audioRef.current;if(!audio)return
+  const audio=audioRef.current;if(!audio||alexaLoading)return
+  setAudioError(false)
   if(!audioUrl.current&&!audio.getAttribute('src'))audio.src=DEMO_AUDIO
   try{
    if(!spatialAudio.current)spatialAudio.current=createSpatialAudio(audio,alexaVolume/100)
    void spatialAudio.current.context.resume().catch(()=>{})
   }catch{audio.volume=alexaVolume/100;setStatus('Seu navegador está usando áudio sem espacialização.')}
-  void audio.play().catch(()=>setStatus('Toque novamente na Alexa para iniciar o áudio.'))
+  void audio.play().then(()=>setAlexaNote('')).catch(err=>{setAudioError(true);setAlexaNote(err?.name==='NotSupportedError'?'Este arquivo não pôde ser reproduzido. Tente outro MP3 ou M4A.':'Toque em Tocar novamente para iniciar o áudio.')})
  }
  const onAlexa=()=>{
   const audio=audioRef.current
   if(!audio)return
   if(audio.paused)startAudio();else audio.pause()
  }
- const chooseAudio=(e:React.ChangeEvent<HTMLInputElement>)=>{
+ const chooseAudio=async(e:React.ChangeEvent<HTMLInputElement>)=>{
   const file=e.target.files?.[0];if(!file)return
-  setAudioFile({name:file.name,blob:file});e.target.value=''
-  void saveAudio(file).catch(()=>setStatus('O áudio tocará nesta sessão, mas não pôde ser salvo no navegador.'))
-  startAudio()
+  e.target.value=''
+  const importId=++audioImport.current
+  setAlexaLoading(true);setAudioError(false);setAlexaNote('Lendo '+file.name+'…')
+  try{
+   const track=await prepareLocalAudio(file)
+   if(importId!==audioImport.current)return
+   setAudioFile(track);setAlexaNote('Arquivo selecionado. Toque em Tocar.')
+   void saveAudio(track).then(()=>{if(importId===audioImport.current)setAlexaNote(n=>n?'Salvo neste dispositivo. Toque em Tocar.':'')}).catch(()=>{if(importId===audioImport.current)setAlexaNote(n=>n?'Arquivo selecionado para esta sessão. Toque em Tocar.':'')})
+  }catch(error){if(importId===audioImport.current){setAudioError(true);setAlexaNote(error instanceof Error?error.message:'Não foi possível ler o arquivo. Baixe-o no app Arquivos e tente de novo.')}}
+  finally{if(importId===audioImport.current)setAlexaLoading(false)}
  }
  const clearAudio=()=>{
-  const audio=audioRef.current;if(!audio)return;audio.pause();audio.removeAttribute('src');audio.load()
+  const audio=audioRef.current;if(!audio)return;++audioImport.current;setAlexaLoading(false);setAudioError(false);setAlexaNote('');audio.pause();audio.removeAttribute('src');audio.load()
   if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);audioUrl.current=null;setAlexaFileName('');setAlexaPlaying(false)
   void removeAudio().catch(()=>{})
  }
@@ -156,7 +167,7 @@ function App(){
  <label className="field margin">Paredes e teto</label><Seg options={[{value:'auto',label:'Auto'},{value:'all',label:'Ocultar'},{value:'none',label:'Mostrar'}]} value={cutaway} onChange={setCutaway}/></Section>
  <Section title="Inspecionar"><Toggle label="Cotas e medidas" detail="Dimensões internas e aberturas" value={dimensions} onChange={setDimensions}/><Toggle label="Rótulos das tomadas" detail="IDs T1–T7 e alturas" value={outlets} onChange={setOutlets}/>{outlets&&<div className="outlets-list">{OUTLETS.map(o=><span key={o.id}><b>{o.id}</b> {o.side} <small>{format(o.h,3)}</small></span>)}</div>}</Section>
  <Section title="Interações">{<><div className="range-label"><span>Altura da mesa</span><output>{format(height)}</output></div><input className="slider" type="range" min=".72" max="1.2" step=".01" value={height} onChange={e=>setHeight(+e.target.value)} aria-label="Altura da mesa elétrica"/><div className="range-ends"><span>72 cm</span><span>120 cm</span></div></>}<Toggle label="Porta da sala" detail={!door&&dogInside?'Aguardando o cachorrinho sair…':undefined} value={door} onChange={setDoor}/>{palette==='project'&&<Toggle label="Portas do armário" detail={CABINET_KEYS.filter(k=>controls[k]).length+" de 4 abertas"} value={doors} onChange={setDoors}/>}<Toggle label="Persiana aberta" value={blindHeight>0} onChange={v=>setBlindHeight(v?100:0)}/><div className="range-label"><span>Altura da persiana</span><output>{blindHeight}% aberta</output></div><input className="slider" type="range" min="0" max="100" step="1" value={blindHeight} onChange={e=>setBlindHeight(+e.target.value)} aria-label="Altura da persiana"/><div className="range-ends"><span>Abaixada</span><span>Recolhida</span></div></Section>
- <Section title="Alexa"><p className="hint">{alexaFileName?alexaFileName:'Reggae instrumental original · demonstração'}</p><div className="file-actions"><button onClick={onAlexa}>{alexaPlaying?<Pause size={14}/>:<Play size={14}/>} {alexaPlaying?'Pausar':'Tocar'}</button><button onClick={()=>audioFileRef.current?.click()}><Upload size={14}/> {alexaFileName?'Trocar áudio':'Seu arquivo'}</button></div><div className="range-label margin"><span>Volume</span><output>{alexaVolume}%</output></div><input className="slider" type="range" min="0" max="100" value={alexaVolume} onChange={e=>{const v=+e.target.value;setAlexaVolume(v);if(!spatialAudio.current&&audioRef.current)audioRef.current.volume=v/100}} aria-label="Volume da Alexa"/>{alexaFileName&&<button className="reset" onClick={clearAudio}><X size={14}/> Voltar ao instrumental</button>}</Section>
+ <Section title="Alexa"><p className="hint audio-title">{alexaFileName?alexaFileName:'Reggae instrumental original · demonstração'}</p><div className="file-actions"><button onClick={onAlexa} disabled={alexaLoading}>{alexaPlaying?<Pause size={14}/>:<Play size={14}/>} {alexaPlaying?'Pausar':'Tocar'}</button><label className="audio-file-picker"><Upload size={14}/> {alexaLoading?'Lendo…':alexaFileName?'Trocar áudio':'Seu arquivo'}<input ref={audioFileRef} type="file" aria-label="Selecionar arquivo de áudio" accept={mobile?undefined:AUDIO_ACCEPT} onChange={chooseAudio} disabled={alexaLoading}/></label></div>{alexaNote&&<p role="status" className={"audio-note"+(audioError?" audio-error":"")}>{alexaNote}</p>}<div className="range-label margin"><span>Volume</span><output>{alexaVolume}%</output></div><input className="slider" type="range" min="0" max="100" value={alexaVolume} onChange={e=>{const v=+e.target.value;setAlexaVolume(v);if(!spatialAudio.current&&audioRef.current)audioRef.current.volume=v/100}} aria-label="Volume da Alexa"/>{alexaFileName&&<button className="reset" onClick={clearAudio}><X size={14}/> Voltar ao instrumental</button>}</Section>
  <Section title="Luzes e telas"><Toggle label="Luz do teto" value={controls.ceiling} onChange={v=>changeControl('ceiling',v)}/>
  {palette==='project'?<><Toggle label="Luminária da janela" value={controls.windowLamp} onChange={v=>changeControl('windowLamp',v)}/><Toggle label="Luminária de piso" value={controls.floorLamp} onChange={v=>changeControl('floorLamp',v)}/></>:<><Toggle label="Luminária do canto" value={controls.beforeLamp} onChange={v=>changeControl('beforeLamp',v)}/><Toggle label="TV" value={controls.tv} onChange={v=>changeControl('tv',v)}/></>}
  <Toggle label="Monitor principal" value={controls.monitorMain} onChange={v=>changeControl('monitorMain',v)}/><Toggle label="Monitor secundário" value={controls.monitorSecondary} onChange={v=>changeControl('monitorSecondary',v)}/></Section>
@@ -166,7 +177,7 @@ function App(){
  <Section title="Layout salvo"><p className="hint">As posições são salvas automaticamente neste navegador.</p><div className="file-actions"><button onClick={exportJSON}><Download size={14}/> Exportar JSON</button><button onClick={()=>fileRef.current?.click()}><Upload size={14}/> Importar JSON</button><input ref={fileRef} type="file" accept=".json,application/json" onChange={importJSON} hidden/></div><button className="reset" onClick={()=>{setLayout(DEFAULT_LAYOUT);setSelected(null);setEdit(false);setStatus('Layout padrão restaurado.')}}><RefreshCcw size={14}/> Restaurar layout padrão</button></Section></>}
  <footer>Projeto Escritório 2027 · RoomPlannerVR</footer>
  </div></aside></>}</div>
- <input ref={audioFileRef} type="file" accept="audio/*" onChange={chooseAudio} hidden/><audio ref={audioRef} preload="none" loop onPlay={()=>setAlexaPlaying(true)} onPause={()=>setAlexaPlaying(false)} onEnded={()=>setAlexaPlaying(false)}/>
+ <audio ref={audioRef} preload="metadata" loop playsInline onPlay={()=>{setAlexaPlaying(true);setAlexaNote('');setAudioError(false)}} onPause={()=>setAlexaPlaying(false)} onEnded={()=>setAlexaPlaying(false)} onError={()=>{if(audioUrl.current){setAlexaPlaying(false);setAudioError(true);setAlexaNote('O navegador não conseguiu abrir esse áudio. Tente outro MP3 ou M4A.')}}}/>
  {status&&<div role="status" className="toast">{status}<button onClick={()=>setStatus('')} aria-label="Fechar mensagem">×</button></div>}</main>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
