@@ -54,7 +54,7 @@ function Window({height,mode,motion,onToggle,audio}:{height:number,mode:LightMod
  }
  useFrame((_,dt)=>{const previous=motion.current;motion.current=advanceBlind(previous,height/100,dt);const next=motion.current;audio.current?.mechanical.motion('blind',(Math.abs(next.lift-previous.lift)+Math.abs(next.tilt-previous.tilt)*.28)/Math.max(dt,.001),next.lift===0);update()})
  const click=(e:ThreeEvent<MouseEvent>)=>{if(!onToggle||e.delta>5)return;e.stopPropagation();onToggle()}
- return <group name="Janela e persiana interativas" onClick={onToggle?click:undefined}><Box p={[x,WI.bottom+.017,.012]} s={[WI.width+.04,.035,.16]} c="#b0aaa0" r={.003}/>
+ return <group name="Janela e persiana interativas" onClick={onToggle?click:undefined}>
  <mesh position={[x,y,-.12]} receiveShadow={false} castShadow={false}><boxGeometry args={[WI.width,WI.height,.026]}/><meshBasicMaterial color="#2a2a2b"/></mesh>
  <mesh position={[x,y,-.100]}><planeGeometry args={[WI.width-.07,WI.height-.07]}/><meshBasicMaterial map={view} toneMapped={false}/></mesh>
  {[-1,0,1].map(i=><Box key={i} p={[x+i*(WI.width/2-.016),y,-.068]} s={[.032,WI.height,.07]} c="#242629"/>)}

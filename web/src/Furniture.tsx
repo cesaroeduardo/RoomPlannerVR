@@ -8,20 +8,22 @@ import {useInteractions,sceneClick} from './SceneInteractions'
 import {CABINET_KEYS} from './sceneControls'
 import {makeTwitter,makeTabletCursor,appleLogo,makeNowPlaying} from './DeviceScreens'
 import {materialMaps,type MaterialKind} from './materials'
+import {concreteUV} from './wallTexture'
+import {SIDE_TABLE,sideTableFrame} from './sideTable'
 const dark='#30302f', metal='#191a1c', wood='#b9895b', fabric='#b8aa95', leaf='#536640'
 export function Box({p,s,c,r=0,rot=[0,0,0],em=0,map,surface,children}:{p:Vec,s:Vec,c:string,r?:number,rot?:Vec,em?:number,map?:THREE.Texture,surface?:MaterialKind,children?:ReactNode}){
  if(surface==='concrete')return <ConcreteWall p={p} s={s} c={c}/>
  const inferred:MaterialKind|undefined=surface??(c===wood?'wood':c===fabric||['#c2b6a4','#c3b8a7','#b6a891','#212223','#282929','#222222'].includes(c)?'fabric':c===metal?'metal':undefined)
  const maps=inferred&&inferred!=='wood'?materialMaps(inferred):undefined
- const mat=inferred==='wood'?<PhotoWood color={c}/>:<meshStandardMaterial color={c} roughness={maps?.roughness??.80} metalness={inferred==='metal'?.25:0} map={map??maps?.color} bumpMap={maps?.bump} bumpScale={maps?.bumpScale??0} emissive={c} emissiveIntensity={em}/>
+ const mat=inferred==='wood'?<PhotoWood color={c}/>:<meshStandardMaterial userData={{roomWallSurface:surface==='paint'}} color={c} roughness={maps?.roughness??.80} metalness={inferred==='metal'?.25:0} map={map??maps?.color} bumpMap={maps?.bump} bumpScale={maps?.bumpScale??0} emissive={c} emissiveIntensity={em}/>
  return r?<RoundedBox position={p} args={s} radius={Math.min(r,...s.map(v=>v*.48))} smoothness={3} rotation={rot} castShadow receiveShadow>{mat}{children}</RoundedBox>:<mesh position={p} rotation={rot} castShadow receiveShadow><boxGeometry args={s}/>{mat}{children}</mesh>
 }
 function ConcreteWall({p,s,c}:{p:Vec,s:Vec,c:string}){
  const maps=materialMaps('concrete')
  // World-scaled UVs prevent stretched streaks on the narrow column and continuous wall pieces.
- const geometry=useMemo(()=>{const g=new THREE.BoxGeometry(...s),positions=g.attributes.position,normals=g.attributes.normal,uv=g.attributes.uv,meters=5.5;for(let i=0;i<positions.count;i++){const x=positions.getX(i)+p[0],y=positions.getY(i)+p[1],z=positions.getZ(i)+p[2];if(Math.abs(normals.getX(i))>.5)uv.setXY(i,z/meters+.02,y/meters+.25);else if(Math.abs(normals.getY(i))>.5)uv.setXY(i,x/meters+.05,z/meters+.02);else uv.setXY(i,x/meters+.05,y/meters+.25)}return g},[...p,...s])
+ const geometry=useMemo(()=>{const g=new THREE.BoxGeometry(...s),positions=g.attributes.position,normals=g.attributes.normal,uv=g.attributes.uv;for(let i=0;i<positions.count;i++){const point:Vec=[positions.getX(i)+p[0],positions.getY(i)+p[1],positions.getZ(i)+p[2]],normal:Vec=[normals.getX(i),normals.getY(i),normals.getZ(i)];uv.setXY(i,...concreteUV(point,normal))}return g},[...p,...s])
  useEffect(()=>()=>geometry.dispose(),[geometry])
- return <mesh position={p} geometry={geometry} castShadow receiveShadow><meshStandardMaterial color={c} map={maps.color} bumpMap={maps.bump} bumpScale={maps.bumpScale} roughness={maps.roughness}/></mesh>
+ return <mesh position={p} geometry={geometry} castShadow receiveShadow><meshStandardMaterial userData={{roomWallSurface:true}} color={c} map={maps.color} bumpMap={maps.bump} bumpScale={maps.bumpScale} roughness={maps.roughness}/></mesh>
 }
 function PhotoWood({color}:{color:string}){
  const [diffuse,normal]=useTexture([import.meta.env.BASE_URL+'textures/oak-veneer.jpg',import.meta.env.BASE_URL+'textures/oak-veneer-normal.jpg'])
@@ -397,6 +399,16 @@ function AnittaSofa(){
  </group>
  </group>
 }
+function SideTable(){
+ const t=SIDE_TABLE,legs=sideTableFrame()
+ return <group name="Mesa lateral de madeira e arame circular">
+  <mesh position={[0,t.topY,0]} castShadow receiveShadow><cylinderGeometry args={[t.radius,t.radius-.002,t.topThickness,64]}/><PhotoWood color="#916947"/></mesh>
+  <mesh position={[0,.010,0]} rotation={[-Math.PI/2,0,0]} castShadow receiveShadow><torusGeometry args={[t.baseRadius,t.legRadius,10,64]}/><meshStandardMaterial color="#252526" metalness={.56} roughness={.45}/></mesh>
+  <mesh position={[0,t.topY-t.topThickness/2,0]} rotation={[-Math.PI/2,0,0]} castShadow receiveShadow><torusGeometry args={[t.topRingRadius,t.legRadius,10,64]}/><meshStandardMaterial color="#252526" metalness={.56} roughness={.45}/></mesh>
+  {legs.map((l,i)=><Rod key={i} a={l.a} b={l.b} r={t.legRadius} c="#252526"/>)}
+  <Plant p={[0,t.height,0]} size={.13}/>
+ </group>
+}
 export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLightBrightness=45,keyLightTemperature=4500}:{id:ItemId,height:number,doors:boolean,light:number,onHeight?:(x:number)=>void,keyLightOn?:boolean,keyLightBrightness?:number,keyLightTemperature?:number}){
  const scene=useInteractions()
  switch(id){
@@ -435,7 +447,7 @@ export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLig
  <Box p={[0,.08,.29]} s={[1.56,.12,.01]} c="#282725"/>
  {Array.from({length:4},(_,i)=>{const left=i%2===0, hinge=-.8+i*.4+(left?.008:.392), sign=left?1:-1,open=scene.state[CABINET_KEYS[i]];return <HingedDoor key={i} name={'cabinet-door-hinge-'+(i+1)} position={[hinge,1.27,.31]} angle={open?(left?-Math.PI/2:Math.PI/2):0} seconds={open?.48:.40} delay={.045*(open?i:3-i)}><group onClick={sceneClick(scene,CABINET_KEYS[i])}><Box p={[sign*.192,0,0]} s={[.384,2.43,.024]} c="#393836" r={.004}/><Box p={[sign*.34,-.05,.025]} s={[.016,.28,.027]} c="#141414" r={.006}/></group></HingedDoor>})}</group>
  case 'sofa':return <AnittaSofa/>
- case 'table':return <group><Cylinder p={[0,.51,0]} top={.21} bottom={.21} h={.036} c={wood}/>{[0,1,2].map(i=><Rod key={i} a={[Math.cos(i*2.094)*.15,0,Math.sin(i*2.094)*.15]} b={[Math.cos(i*2.094)*.11,.50,Math.sin(i*2.094)*.11]} r={.013}/>)}<Plant p={[0,.53,0]} size={.13}/></group>
+ case 'table':return <SideTable/>
  case 'lamp':return <group onClick={sceneClick(scene,'floorLamp')}><Cylinder p={[0,.03,0]} top={.14} bottom={.14} h={.06} c={metal}/><Rod a={[0,.045,0]} b={[0,1.25,0]} r={.015}/><Rod a={[0,1.25,0]} b={[0,1.58,.15]} r={.014}/><Rod a={[0,1.58,.15]} b={[0,1.52,.31]} r={.014}/><Cylinder p={[0,1.45,.31]} top={.065} bottom={.155} h={.14} c={metal}/><Sphere p={[0,1.38,.31]} s={[.071,.028,.071]} c={scene.state.floorLamp?"#ffdeb0":"#dedbd3"} em={scene.state.floorLamp?light*2:0}/><spotLight position={[0,1.37,.31]} angle={.8} penumbra={.8} intensity={scene.state.floorLamp?light*4:0} color="#ffd39b" distance={2.0}/></group>
  case 'picture':return <LandscapeFrame/>
  case 'pcRack':return <group>

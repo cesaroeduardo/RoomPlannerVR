@@ -176,3 +176,22 @@ test('actual BVH rays detect nearby geometry and reduce indirect visibility',()=
  assert.equal(at(0,0,0),255)
  g.dispose()
 })
+
+import {CONCRETE_TEXTURE_SIZE,CONCRETE_REPEAT_METERS,concreteUV,seamlessNoise} from './wallTexture.ts'
+test('concrete UVs use the same physical scale and periodic noise crosses texture edges smoothly',()=>{
+ assert.equal(CONCRETE_TEXTURE_SIZE,1024)
+ const a=concreteUV([0,1,1],[1,0,0]),b=concreteUV([0,2,2],[1,0,0])
+ assert.ok(Math.abs((b[0]-a[0])-1/CONCRETE_REPEAT_METERS)<1e-9)
+ assert.ok(Math.abs((b[1]-a[1])-1/CONCRETE_REPEAT_METERS)<1e-9)
+ for(const v of [0,.23,.56,1]){
+  assert.ok(Math.abs(seamlessNoise(0,v,6,7,9)-seamlessNoise(1,v,6,7,9))<1e-9)
+  assert.ok(Math.abs(seamlessNoise(v,0,6,7,9)-seamlessNoise(v,1,6,7,9))<1e-9)
+ }
+})
+
+import {SIDE_TABLE,sideTableFrame} from './sideTable.ts'
+test('side table wire legs connect the lower ring to the top within the original footprint',()=>{
+ const legs=sideTableFrame();assert.equal(legs.length,16)
+ for(const {a,b} of legs){assert.ok(Math.abs(Math.hypot(a[0],a[2])-SIDE_TABLE.baseRadius)<1e-9);assert.ok(Math.abs(Math.hypot(b[0],b[2])-SIDE_TABLE.topRingRadius)<1e-9);assert.ok(b[1]>.48&&b[1]<SIDE_TABLE.height)}
+ assert.equal(SIDE_TABLE.radius*2,.42)
+})

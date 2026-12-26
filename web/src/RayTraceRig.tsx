@@ -37,31 +37,41 @@ function applyProbes(scene:THREE.Scene,texture:THREE.Data3DTexture){
   const prior=m.onBeforeCompile,priorKey=m.customProgramCacheKey
   m.onBeforeCompile=function(shader,renderer){
    prior.call(this,shader,renderer)
-   shader.uniforms.roomIrradiance={value:texture};shader.uniforms.roomBounds={value:bounds};shader.uniforms.roomProbeSize={value:dims}
+   shader.uniforms.roomIrradiance={value:texture};shader.uniforms.roomBounds={value:bounds};shader.uniforms.roomProbeSize={value:dims};shader.uniforms.roomWallSurface={value:m.userData.roomWallSurface?1:0}
    shader.vertexShader='varying vec3 roomWorldPosition;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
    vec4 roomLocal = vec4( transformed, 1.0 );
    #ifdef USE_INSTANCING
     roomLocal = instanceMatrix * roomLocal;
    #endif
    roomWorldPosition = (modelMatrix * roomLocal).xyz;`)
-   shader.fragmentShader='varying vec3 roomWorldPosition;\nuniform highp sampler3D roomIrradiance;\nuniform vec3 roomBounds;\nuniform vec3 roomProbeSize;\n'+shader.fragmentShader.replace('#include <aomap_fragment>',`#include <aomap_fragment>
-   vec3 roomNormal = inverseTransformDirection(normal, viewMatrix);
-   vec3 roomNormalized = clamp((roomWorldPosition + roomNormal * 0.105) / roomBounds, vec3(0.0), vec3(1.0));
+   shader.fragmentShader='varying vec3 roomWorldPosition;\nuniform highp sampler3D roomIrradiance;\nuniform vec3 roomBounds;\nuniform vec3 roomProbeSize;\nuniform float roomWallSurface;\n'+shader.fragmentShader.replace('#include <aomap_fragment>',`#include <aomap_fragment>
+   // Keep ray sampling independent of the wall's fine relief normal.
+   vec3 roomNormal = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
+   vec3 roomSample = roomWorldPosition + roomNormal * mix(0.105,0.20,roomWallSurface);
+   vec3 roomRaw = roomSample / roomBounds;
+   vec3 roomNormalized = clamp(roomRaw, vec3(0.0), vec3(1.0));
    vec3 roomUVW = (roomNormalized * (roomProbeSize - 1.0) + 0.5) / roomProbeSize;
    vec4 roomProbe = texture(roomIrradiance, roomUVW);
-   reflectedLight.indirectDiffuse *= mix(1.0, roomProbe.a, 0.82);
+   if(roomWallSurface > 0.5){
+    vec3 roomNext = clamp((roomSample + roomNormal * 0.15)/roomBounds,vec3(0.0),vec3(1.0));
+    roomProbe = mix(roomProbe,texture(roomIrradiance,(roomNext*(roomProbeSize-1.0)+0.5)/roomProbeSize),0.42);
+   }
+   // Exterior faces must not leak interpolated indoor lighting.
+   if(any(lessThan(roomRaw,vec3(-0.015))) || any(greaterThan(roomRaw,vec3(1.015)))) roomProbe=vec4(0.0,0.0,0.0,1.0);
+   reflectedLight.indirectDiffuse *= mix(1.0, roomProbe.a, mix(0.82,0.64,roomWallSurface));
    reflectedLight.indirectSpecular *= mix(1.0, roomProbe.a, 0.44);
    reflectedLight.indirectDiffuse += diffuseColor.rgb * roomProbe.rgb * 0.14;`)
   }
-  m.customProgramCacheKey=function(){return priorKey.call(this)+'|room-ray-probes-v1'}
+  m.customProgramCacheKey=function(){return priorKey.call(this)+'|room-ray-probes-v2'}
   m.needsUpdate=true
   restore.push(()=>{m.onBeforeCompile=prior;m.customProgramCacheKey=priorKey;m.needsUpdate=true})
  }
  return ()=>restore.forEach(fn=>fn())
 }
 export default function RayTraceRig({signature,windowPower,ceilingPower,onStatus}:{signature:string,windowPower:number,ceilingPower:number,onStatus:(s:string)=>void}){
- const {scene,gl}=useThree(),cleanup=useRef<(()=>void)|null>(null)
+ const {scene,gl}=useThree(),cleanup=useRef<(()=>void)|null>(null),failed=useRef(false)
  useEffect(()=>{
+  if(failed.current)return
   if(!gl.capabilities.isWebGL2){onStatus('Ray tracing indisponível neste navegador.');return}
   let worker:Worker|undefined,cancelled=false
   onStatus('Calculando raios de iluminação…')
@@ -78,7 +88,7 @@ export default function RayTraceRig({signature,windowPower,ceilingPower,onStatus
      const remove=applyProbes(scene,texture),previous=gl.debug.onShaderError
      cleanup.current=()=>{gl.debug.onShaderError=previous;remove();texture.dispose()}
      // Recover to the standard renderer if a mobile GPU rejects the shader.
-     gl.debug.onShaderError=(...args)=>{previous?.(...args);queueMicrotask(()=>{if(cancelled)return;cleanup.current?.();cleanup.current=null;onStatus('GPU incompatível. Render padrão mantido.')})}
+     gl.debug.onShaderError=(...args)=>{previous?.(...args);queueMicrotask(()=>{if(cancelled)return;cleanup.current?.();cleanup.current=null;failed.current=true;onStatus('GPU incompatível. Render padrão mantido.')})}
      onStatus('Ativo · oclusão e luz indireta');worker?.terminate()
     }
     worker.onerror=()=>{if(!cancelled){cleanup.current?.();cleanup.current=null;onStatus('Ray tracing indisponível neste dispositivo.');}worker?.terminate()}
