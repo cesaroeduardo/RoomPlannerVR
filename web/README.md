@@ -88,3 +88,5 @@ Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle va
 - Todas as vistas são disponibilizadas em Antes e Depois. Webcam e cadeira acompanham a posição original do setup, incluindo movimento e colisões com o sofá em L no Antes.
 
 - Capa de *Criando um Segundo Cérebro* (Tiago Forte, Editora Sextante, ISBN 9786555646610), [imagem de divulgação da editora](https://sextante.com.br/products/criando-um-segundo-cerebro). Livro modelado em 16 × 23 cm.
+
+- Vista externa: a fotografia original fica projetada sobre um plano virtual além da janela. A amostragem muda conforme a posição da câmera (paralaxe horizontal e vertical e escala com a distância), preservando a moldura, o clique na persiana e os tratamentos de dia, fim de tarde e noite. Não há reconstrução 3D dos prédios a partir de uma única foto.

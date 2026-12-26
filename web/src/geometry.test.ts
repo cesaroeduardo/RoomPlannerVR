@@ -266,3 +266,21 @@ test('cooperative Safari fallback computes identical real ray probes and support
  await assert.rejects(traceProbesCooperative(input(),undefined,()=>true),/cancelado/)
  g.dispose()
 })
+
+import {windowProjection,WINDOW_VIEW} from './windowPerspective.ts'
+test('window photograph has calibrated perspective and parallax without sampling beyond the original image',()=>{
+ const p=WINDOW_VIEW,eye={x:p.centerX,y:p.centerY,z:p.z+p.referenceDistance},center=windowProjection(eye)
+ assert.ok(Math.abs(center.scale-.78)<1e-9)
+ assert.ok(Math.abs(center.u-.11)<1e-9)
+ assert.ok(Math.abs(center.v-.0748)<1e-9)
+ assert.ok(windowProjection({...eye,x:eye.x+.4}).u<center.u)
+ assert.ok(windowProjection({...eye,x:eye.x-.4}).u>center.u)
+ assert.ok(windowProjection({...eye,y:eye.y+.25}).v<center.v)
+ assert.ok(windowProjection({...eye,z:eye.z+1}).scale<center.scale)
+ assert.ok(windowProjection({...eye,z:eye.z-1}).scale>center.scale)
+ assert.deepEqual(windowProjection({...eye,z:-3}),windowProjection(eye,true))
+ for(const x of [-10,0,1.4,2.8,10])for(const y of [-3,0,1.65,8])for(const z of [-8,0,.25,2,8]){
+  const {u,v,scale}=windowProjection({x,y,z})
+  assert.ok(u>=0&&v>=0&&u+scale<=1&&v+scale<=1)
+ }
+})

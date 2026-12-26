@@ -16,6 +16,7 @@ import type {SpatialAudioGraph} from './SpatialAudio'
 import {AdaptivePerformance,ShadowScheduler} from './PerformanceRig'
 import type {RenderMode} from './performanceModel'
 import RayTraceRig from './RayTraceRig'
+import {windowProjection,WINDOW_VIEW} from './windowPerspective'
 import {brazilianSocketGeometry} from './socketGeometry'
 import {hideFromCamera} from './CutawayShadow'
 import {roomLightLevels,sunlightPosition,SUN_TARGET} from './LightingModel'
@@ -53,10 +54,18 @@ function CorridorFloor(){
 function Window({height,mode,motion,onToggle,audio}:{height:number,mode:LightMode,motion:RefObject<BlindMotion>,onToggle?:()=>void,audio:RefObject<SpatialAudioGraph|null>}){
  const x=WI.x+WI.width/2,y=WI.bottom+WI.height/2
  const source=useTexture(import.meta.env.BASE_URL+'textures/window-real-panorama.jpg')
- const view=useMemo(()=>{const im=source.image as HTMLImageElement,cv=document.createElement('canvas');cv.width=1000;cv.height=904;const ctx=cv.getContext('2d')!,zoom=.78,sw=im.width*zoom,sh=im.height*zoom;ctx.drawImage(im,(im.width-sw)/2,(im.height-sh)*.66,sw,sh,0,0,cv.width,cv.height)
+ const eye=useMemo(()=>new THREE.Vector3(),[])
+ const view=useMemo(()=>{const im=source.image as HTMLImageElement,cv=document.createElement('canvas');cv.width=1000;cv.height=904;const ctx=cv.getContext('2d')!;ctx.drawImage(im,0,0,cv.width,cv.height)
   if(mode!=='day'){const img=ctx.getImageData(0,0,cv.width,cv.height),d=img.data;for(let i=0;i<d.length;i+=4){const x=(i/4%cv.width)/cv.width,y=Math.floor(i/4/cv.width)/cv.height,r=d[i],g=d[i+1],b=d[i+2],l=.213*r+.715*g+.072*b,sky=Math.max(0,1-y/.34),warm=Math.max(0,1-x)*.38+.55;if(mode==='sunset'){d[i]=r*.93+warm*22+sky*12;d[i+1]=g*.79+warm*6;d[i+2]=b*.77+sky*7}else{const f=.115+sky*.085;d[i]=l*f*.75+2;d[i+1]=l*f*.93+6;d[i+2]=l*f*1.25+13;const sign=y>.75&&r>g*1.2&&r>b*1.25;if(sign){d[i]+=r*.11;d[i+1]+=g*.04}}}ctx.putImageData(img,0,0)}
-  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t},[source,mode])
+  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;const initial=windowProjection({x,y,z:WINDOW_VIEW.z+WINDOW_VIEW.referenceDistance});t.offset.set(initial.u,initial.v);t.repeat.set(initial.scale,initial.scale);return t},[source,mode,x,y])
  useEffect(()=>()=>view.dispose(),[view])
+ // Keep the geometry and clickable glass in place. Only the image's sampling
+ // changes, so the exterior appears to sit behind the real window aperture.
+ useFrame(({camera})=>{
+  camera.getWorldPosition(eye)
+  const next=windowProjection(eye,(camera as THREE.OrthographicCamera).isOrthographicCamera)
+  view.offset.set(next.u,next.v);view.repeat.set(next.scale,next.scale)
+ })
  const initialized=useRef(false),slats=useRef<(THREE.Group|null)[]>([]),rail=useRef<THREE.Group>(null),cords=useRef<(THREE.Group|null)[]>([]),top=WI.bottom+WI.height-.028
  const update=()=>{const m=motion.current,dist=blindSlatDistance(SLAT_COUNT-1,m.lift,WI.height);for(let i=0;i<SLAT_COUNT;i++){const group=slats.current[i];if(group){group.position.y=top-blindSlatDistance(i,m.lift,WI.height);group.rotation.x=m.tilt}}
   if(rail.current)rail.current.position.y=top-dist-.026
