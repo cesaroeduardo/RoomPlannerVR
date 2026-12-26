@@ -157,3 +157,16 @@ select option{background:#242424;color:#f2f2f2}
 .scene-loading-shimmer{position:absolute;inset:0;background:linear-gradient(90deg,transparent 0%,#ffffff08 25%,#ffffff58 49%,#ffffff0e 63%,transparent 85%);width:48%;animation:scene-shimmer 1.45s linear infinite;pointer-events:none}
 @keyframes scene-shimmer{from{transform:translateX(-110%)}to{transform:translateX(315%)}}
 @media(prefers-reduced-motion:reduce){.scene-loading-shimmer{animation:none}}
+
+/* Let the completed portions of the actual scene show through the loading scrim. */
+.scene-loading{background:rgba(13,13,13,.54);backdrop-filter:blur(1.5px);-webkit-backdrop-filter:blur(1.5px)}
+.scene-loading-inner{background:#1c1c1ce8;border:1px solid #ffffff12;border-radius:14px;padding:16px 18px;box-shadow:0 10px 40px #0004}
+.mobile-shell .split-sheet{transition:flex-basis .3s cubic-bezier(.22,.75,.25,1),height .3s cubic-bezier(.22,.75,.25,1),margin-top .3s cubic-bezier(.22,.75,.25,1),opacity .19s ease}
+.mobile-shell .split-sheet.sheet-open{margin-top:-18px}
+.mobile-shell .split-sheet.sheet-closed{margin-top:0}
+.mobile-shell .sheet-dragging .split-sheet{transition:none}
+.mobile-shell .body:has(.sheet-open) .gyro-toggle,.mobile-shell .body:has(.sheet-open) .compact-walk{bottom:calc(max(19px,env(safe-area-inset-bottom) + 15px) + 18px)}
+@media(prefers-reduced-motion:reduce){.mobile-shell .split-sheet{transition:none}}
+
+.scene-loading.loading-complete{animation:scene-ready-fade .26s .19s both ease-out;pointer-events:none}
+@keyframes scene-ready-fade{to{opacity:0}}

@@ -1,4 +1,4 @@
-import {useMemo,useRef,useState,type ReactNode,type RefObject} from 'react'
+import {Suspense,useMemo,useRef,useState,type ReactNode,type RefObject} from 'react'
 import {useFrame,useThree,useLoader,type ThreeEvent} from '@react-three/fiber'
 import {Html,Line,OrbitControls,OrthographicCamera,PerspectiveCamera,useTexture} from '@react-three/drei'
 import * as THREE from 'three'
@@ -12,6 +12,7 @@ import OfficeDog from './OfficeDog'
 import {SceneInteractions,useInteractions,sceneClick} from './SceneInteractions'
 import type {SceneControl,SceneStates} from './sceneControls'
 import type {SpatialAudioGraph} from './SpatialAudio'
+import {StagePainted,type LoadStage} from './SceneLoading'
 import {advanceBlind,blindSlatDistance,blindTransmission,SLAT_COUNT,type BlindMotion} from './blindMotion'
 import {ROOM,BEFORE_CAMERA_LAYOUT,BEFORE_DESK,FLOOR_REPEAT,ITEMS,OUTLETS,clearances,fit,snap,format,moveChair,turnChair,normalize,type ItemId,type Layout,type Pose,type Side,type Vec} from './geometry'
 export type View='orbit'|'top'|'north'|'south'|'first'|'webcam'|'seat'
@@ -20,16 +21,21 @@ export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
 export type Cutaway='auto'|'all'|'none'
 export const xrStore=createXRStore({emulate:false,offerSession:false})
-export type SceneProps={spatialAudio:RefObject<SpatialAudioGraph|null>,onAlexa:()=>void,alexaPlaying:boolean,alexaTitle:string,audioElement:RefObject<HTMLAudioElement|null>,controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
+export type SceneProps={onLoadStage:(stage:LoadStage)=>void,onFurnitureProgress:(fraction:number)=>void,onReady:(ready:boolean)=>void,spatialAudio:RefObject<SpatialAudioGraph|null>,onAlexa:()=>void,alexaPlaying:boolean,alexaTitle:string,audioElement:RefObject<HTMLAudioElement|null>,controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
 const {width:W,length:L,notchX:N,notchZ:D,wall:T,ceiling:H,drop:B,door:DO,window:WI}=ROOM
 const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
 const palettes={project:{west:'#46433f',wall:'#817a71',ceil:'#e6e1d7'},original:{west:'#babbbd',wall:'#babbbd',ceil:'#e9edf4'}}
-function Floor(){
- const ground=useLoader(THREE.TextureLoader,import.meta.env.BASE_URL+'textures/marble-tile-texture.jpg')
- const texture=useMemo(()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=2048;canvas.getContext('2d')!.drawImage(ground.image,0,0,2048,2048);const t=new THREE.CanvasTexture(canvas);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(...FLOOR_REPEAT);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.needsUpdate=true;return t},[ground])
+function FloorSurface({texture,detail=false}:{texture?:THREE.Texture,detail?:boolean}){
  const geom=useMemo(()=>{const shape=new THREE.Shape();shape.moveTo(0,0);shape.lineTo(N,0);shape.lineTo(N,D);shape.lineTo(W,D);shape.lineTo(W,L);shape.lineTo(0,L);shape.closePath();const g=new THREE.ShapeGeometry(shape);const pos=g.attributes.position;const uv=g.attributes.uv;for(let i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)/W,pos.getY(i)/L);g.rotateX(Math.PI/2);g.computeVertexNormals();return g},[])
- return <group><mesh geometry={geom} receiveShadow><meshStandardMaterial map={texture} color="#ffffff" side={THREE.DoubleSide} roughness={.55}/></mesh><Box p={[N/2,-.127,D/2]} s={[N,.25,D]} c="#77746e"/><Box p={[W/2,-.127,(L+D)/2]} s={[W,.25,L-D]} c="#77746e"/></group>
+ useEffect(()=>()=>geom.dispose(),[geom])
+ return <group><mesh name={detail?'Piso detalhado':'Piso inicial'} position={[0,detail?.0008:0,0]} geometry={geom} receiveShadow><meshStandardMaterial map={texture} color={texture?'#ffffff':'#8c8984'} side={THREE.DoubleSide} roughness={.55}/></mesh></group>
+}
+function Floor({detail=false}:{detail?:boolean}){
+ const ground=useLoader(THREE.TextureLoader,import.meta.env.BASE_URL+'textures/'+(detail?'floor-detail.webp':'floor-preview.jpg'))
+ const texture=useMemo(()=>{const t=ground.clone();t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(...FLOOR_REPEAT);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=detail?4:1;t.needsUpdate=true;return t},[ground,detail])
+ useEffect(()=>()=>texture.dispose(),[texture])
+ return <FloorSurface texture={texture} detail={detail}/>
 }
 function Window({height,mode,motion,onToggle,audio}:{height:number,mode:LightMode,motion:RefObject<BlindMotion>,onToggle?:()=>void,audio:RefObject<SpatialAudioGraph|null>}){
  const x=WI.x+WI.width/2,y=WI.bottom+WI.height/2
@@ -77,7 +83,6 @@ function Architecture({p,visible,ceiling,blindMotion}:{p:SceneProps,visible:Reco
  const scene=useInteractions()
  const c=palettes[p.palette], a=WI.x, b=a+WI.width, da=DO.x,db=da+DO.width
  return <group>
- <Floor/>
  <Wall side="Oeste" visible={visible}><Box p={[-T/2,H/2,L/2]} s={[T,H,L+2*T]} c={c.west} surface={p.palette==='project'?'concrete':'paint'}/></Wall>
  <Wall side="Norte" visible={visible}>
  <Box p={[(a-T)/2,H/2,-T/2]} s={[a+T,H,T]} c={c.wall} surface="paint"/>
@@ -127,13 +132,13 @@ function InteriorEnvironment({mode,motion,ceiling}:{mode:LightMode,motion:RefObj
  useFrame(()=>{const t=blindTransmission(motion.current.lift,motion.current.tilt);scene.environmentIntensity=(mode==='night'?.045:.12)+(mode==='night'?.035:.23)*t+(ceiling?.055:0)})
  return null
 }
-function Lighting({mode,blindMotion}:{mode:LightMode,blindMotion:RefObject<BlindMotion>}){
+function Lighting({mode,blindMotion,quality}:{mode:LightMode,blindMotion:RefObject<BlindMotion>,quality:boolean}){
  const scene=useInteractions(),q=colors[mode],ambient=useRef<THREE.AmbientLight>(null),hemisphere=useRef<THREE.HemisphereLight>(null),sun=useRef<THREE.DirectionalLight>(null),fill=useRef<THREE.RectAreaLight>(null)
  useFrame(()=>{const t=blindTransmission(blindMotion.current.lift,blindMotion.current.tilt),night=mode==='night';if(ambient.current)ambient.current.intensity=night?.10+.04*t:.10+.22*t;if(hemisphere.current)hemisphere.current.intensity=q.ambient*(.18+.44*t);if(sun.current)sun.current.intensity=q.sun*.66*t;if(fill.current)fill.current.intensity=(night?.18:mode==='day'?3.3:2.15)*t})
- return <><InteriorEnvironment mode={mode} motion={blindMotion} ceiling={scene.state.ceiling}/>
+ return <>{quality&&<InteriorEnvironment mode={mode} motion={blindMotion} ceiling={scene.state.ceiling}/>}
  <ambientLight ref={ambient} color="#f2eee5" intensity={.20}/><hemisphereLight ref={hemisphere} color="#e4e8f5" groundColor="#8c7e68" intensity={q.ambient*.6}/>
  <rectAreaLight ref={fill} position={[WI.x+WI.width/2,WI.bottom+WI.height/2,.11]} rotation={[0,Math.PI,0]} width={WI.width-.06} height={WI.height-.06} color={mode==='night'?'#a8bbdb':q.color} intensity={0}/>
- <directionalLight ref={sun} position={[.85,3.6,-1.8]} intensity={q.sun*.66} color={q.color} castShadow shadow-mapSize={[1024,1024]} shadow-camera-left={-3.8} shadow-camera-right={3.8} shadow-camera-top={3.8} shadow-camera-bottom={-3.8} shadow-normalBias={.012} shadow-bias={-.00005} shadow-radius={3}/>
+ <directionalLight ref={sun} position={[.85,3.6,-1.8]} intensity={q.sun*.66} color={q.color} castShadow={quality} shadow-mapSize={[1024,1024]} shadow-camera-left={-3.8} shadow-camera-right={3.8} shadow-camera-top={3.8} shadow-camera-bottom={-3.8} shadow-normalBias={.012} shadow-bias={-.00005} shadow-radius={3}/>
  <rectAreaLight position={[ROOM.light.x,2.50,ROOM.light.z]} rotation={[-Math.PI/2,0,0]} width={.42} height={.42} intensity={scene.state.ceiling?24:0} color="#ffe8c9"/>
  <pointLight position={[ROOM.light.x,2.45,ROOM.light.z]} intensity={scene.state.ceiling?(mode==='night'?3:1.6):0} distance={5} decay={2} color="#ffe1b4"/></>
 }
@@ -302,6 +307,7 @@ function CameraRig({view,dragging,layout,height,onLookMode,seat,gyroEnabled,befo
  return <><PerspectiveCamera makeDefault position={v.pos} fov={view==='orbit'?Math.min(78,46*Math.max(1,1.05/(size.width/size.height))):73} near={.03} far={100}/><OrbitControls key={view} target={v.target} enabled={!dragging&&!xr} enableDamping dampingFactor={.08} minDistance={.15} maxDistance={20} maxPolarAngle={Math.PI/2-.005}/></>
 }
 function World(p:SceneProps){
+ const [stage,setStage]=useState(0),[furnitureCount,setFurnitureCount]=useState(0),[floorDetailed,setFloorDetailed]=useState(false)
  const [dragging,setDragging]=useState(false),xr=useXR(s=>s.session)
  const [dogInside,setDogInside]=useState(false)
  const before=p.palette==='original',cameraLayout=before?BEFORE_CAMERA_LAYOUT:p.layout
@@ -319,12 +325,25 @@ function World(p:SceneProps){
  if(p.view==='top'&&!xr)Object.assign(visible,{Norte:true,Sul:true,Oeste:true,Leste:true})
  // Manual cutaway hides all walls, except when entering VR or first person.
  const showRoof=!!xr||(p.view!=='top'&&(none||(!all&&roof)))
- return <><VRRig/><CameraRig key={p.view+(p.view==='seat'||p.view==='webcam'?p.palette:'')} view={p.view} dragging={dragging} layout={cameraLayout} before={before} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><SpatialAudioRig graph={p.spatialAudio} desk={cameraLayout.desk} height={p.height} view={p.view}/><Lighting mode={p.light} blindMotion={blindMotion}/><Architecture blindMotion={blindMotion} p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/>
- {p.palette==='original'?<BeforeFurniture seat={seat} seatActive={p.view==='seat'} light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>:ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true}).map(i=><Movable key={i.id} id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/>)}
- <OfficeDog audio={p.spatialAudio} requested={p.door} sofa={p.palette==='original'?{x:1.90,z:3.00,rotation:0}:p.layout.sofa} desk={before?BEFORE_DESK:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>
- {!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
- <Electrical top={p.view==='top'&&!xr} labels={p.outlets&&!xr} visible={visible}/>
- {!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}
+ const furniture=ITEMS.filter(i=>{if(xr||p.edit&&p.selected===i.id)return true;if(p.view==='top')return i.id!=='ac'&&i.id!=='picture';if(!visible.Leste&&(i.id==='ac'||i.id==='picture'))return false;return true})
+ // Stable order during initial loading, independent of automatic cutaway.
+ const initialFurniture=ITEMS.filter(i=>i.id!=='picture'&&i.id!=='ac').concat(ITEMS.filter(i=>i.id==='picture'||i.id==='ac'))
+ const advancing=stage===1,visibleFurniture=stage>=2?furniture:initialFurniture.slice(0,furnitureCount)
+ const advanceFurniture=()=>{
+  p.onFurnitureProgress(furnitureCount/initialFurniture.length)
+  if(furnitureCount>=initialFurniture.length){p.onLoadStage('walls');setStage(2)}
+  else setFurnitureCount(n=>n+1)
+ }
+ useEffect(()=>{if(stage===1&&furnitureCount===0&&!before)setFurnitureCount(1)},[stage,furnitureCount,before])
+ return <><VRRig/><CameraRig key={p.view+(p.view==='seat'||p.view==='webcam'?p.palette:'')} view={p.view} dragging={dragging} layout={cameraLayout} before={before} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><SpatialAudioRig graph={p.spatialAudio} desk={cameraLayout.desk} height={p.height} view={p.view}/><Lighting mode={p.light} blindMotion={blindMotion} quality={stage>=3}/>
+ <Box p={[N/2,-.127,D/2]} s={[N,.25,D]} c="#77746e"/><Box p={[W/2,-.127,(L+D)/2]} s={[W,.25,L-D]} c="#77746e"/>
+ {!floorDetailed&&<Suspense fallback={<FloorSurface/>}><Floor/><StagePainted id="floor" onPaint={()=>{if(stage===0){setStage(1);p.onLoadStage('furniture')}}}/></Suspense>}
+ {stage>=1&&(before?<Suspense fallback={null}><BeforeFurniture seat={seat} seatActive={p.view==='seat'} light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>{advancing&&<StagePainted id="before-furniture" onPaint={()=>{p.onFurnitureProgress(1);p.onLoadStage('walls');setStage(2)}}/>}</Suspense>:visibleFurniture.map((i,index)=><Suspense key={i.id} fallback={null}><Movable id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/>{advancing&&index===visibleFurniture.length-1&&<StagePainted id={i.id} onPaint={advanceFurniture}/>}</Suspense>))}
+ {stage>=2&&<Suspense fallback={null}><Architecture blindMotion={blindMotion} p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/><Electrical top={p.view==='top'&&!xr} labels={p.outlets&&!xr} visible={visible}/>{stage===2&&<StagePainted id="walls" onPaint={()=>{p.onLoadStage('detail');setStage(3)}}/>}</Suspense>}
+ {stage>=3&&<Suspense fallback={null}><Floor detail/><OfficeDog audio={p.spatialAudio} requested={p.door} sofa={p.palette==='original'?{x:1.90,z:3.00,rotation:0}:p.layout.sofa} desk={before?BEFORE_DESK:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>{!floorDetailed&&<StagePainted id="detail" onPaint={()=>{setFloorDetailed(true);p.onLoadStage('ready');p.onReady(true)}}/>}</Suspense>}
+ {stage>=3&&!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
+ {stage>=3&&!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}
  </>
+
 }
 export default function Room(p:SceneProps){return <SceneInteractions.Provider value={{state:p.controls,enabled:!p.edit,toggle:p.toggleControl,onAlexa:p.onAlexa,alexaPlaying:p.alexaPlaying,alexaTitle:p.alexaTitle,audioElement:p.audioElement}}><XR store={xrStore}><World {...p}/></XR></SceneInteractions.Provider>}
