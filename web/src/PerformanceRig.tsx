@@ -14,25 +14,25 @@ export function PerformanceReadout(){
 }
 /** The render loop follows the browser's RAF (no app-side 60fps cap).
  * Change resolution only after sustained measurements, never per frame. */
-export function AdaptivePerformance({mobile,mode,xr,enabled}:{mobile:boolean,mode:RenderMode,xr:boolean,enabled:boolean}){
+export function AdaptivePerformance({mobile,mode,xr,enabled,onDpr}:{mobile:boolean,mode:RenderMode,xr:boolean,enabled:boolean,onDpr:(n:number)=>void}){
  const {setDpr,viewport}=useThree(),samples=useRef<number[]>([]),elapsed=useRef(0),good=useRef(0),refresh=useRef(60)
  const dpr=useRef(viewport.dpr)
  useEffect(()=>{
   if(!enabled||xr)return
   samples.current=[];elapsed.current=0;good.current=0;refresh.current=60
-  dpr.current=limits(mobile,mode).start;setDpr(dpr.current)
+  dpr.current=limits(mobile,mode).start;setDpr(dpr.current);onDpr(dpr.current)
   return()=>{samples.current=[]}
- },[mode,mobile,xr,enabled,setDpr])
+ },[mode,mobile,xr,enabled,setDpr,onDpr])
  useFrame((_,dt)=>{
-  if(!enabled||xr||document.hidden||dt<=0||dt>.75)return
+  if(!enabled||xr||document.hidden||dt<=0||dt>2)return
   elapsed.current+=dt;samples.current.push(dt)
   if(elapsed.current<1.2)return
   const {fps,refresh:detected}=frameStats(samples.current);samples.current=[];elapsed.current=0
   if(detected===120)refresh.current=120
-  good.current=fps>=refresh.current*.97?good.current+1:0
+  good.current=fps>=(mode==='quality'?35:refresh.current*.97)?good.current+1:0
   // On a slower/browser-capped device, improve stable 60fps instead of chasing impossible 120.
   const next=adjustedDpr(dpr.current,fps,refresh.current,good.current,mobile,mode)
-  if(next!==dpr.current){dpr.current=next;setDpr(next);good.current=0}
+  if(next!==dpr.current){dpr.current=next;setDpr(next);onDpr(next);good.current=0}
   publish({fps,refresh:refresh.current,dpr:dpr.current})
  })
  return null

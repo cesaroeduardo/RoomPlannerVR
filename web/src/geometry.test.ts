@@ -214,7 +214,7 @@ test('adaptive performance uses observed high refresh rate and bounds resolution
  assert.equal(adjustedDpr(.9,120,120,5,true,'fluid'),limits(true,'fluid').max)
 })
 
-test('maximum quality keeps the highest render resolution despite low FPS',()=>{assert.equal(limits(true,'quality').start,1.5);assert.equal(adjustedDpr(1.5,25,120,0,true,'quality'),1.5)})
+test('maximum quality falls back only below 15 FPS, and restores cautiously',()=>{assert.equal(limits(true,'quality').start,1.5);assert.equal(adjustedDpr(1.5,25,120,0,true,'quality'),1.5);assert.equal(adjustedDpr(1.5,14,120,0,true,'quality'),1.3);assert.equal(adjustedDpr(1.3,15,120,0,true,'quality'),1.3);assert.equal(adjustedDpr(1.3,39,120,4,true,'quality'),1.3);assert.equal(adjustedDpr(1.3,39,120,5,true,'quality'),1.4)})
 
 import {CORRIDOR_ENTER,CORRIDOR_EXIT} from './dogMotion.ts'
 test('Poco approaches the doorway from the corridor and curves back out before the door can close',()=>{
@@ -247,3 +247,12 @@ test('the glass PC lights toggle independently of the monitors and room lamps',(
 })
 
 test("air conditioner power is independent of room lamps and PC LEDs",()=>{const s=newSceneStates();assert.equal(s.acOn,false);const on=changeSceneControl(s,"acOn",true);assert.equal(on.acOn,true);assert.equal(on.ceiling,s.ceiling);assert.equal(on.pcLeds,s.pcLeds)})
+
+import {brazilianSocketGeometry,BR_SOCKET_HOLES} from './socketGeometry.ts'
+test('Brazilian socket has three actual round holes within a recessed face',()=>{
+ const g=brazilianSocketGeometry(),mesh=new THREE.Mesh(g.face,new THREE.MeshBasicMaterial({side:THREE.DoubleSide})),ray=new THREE.Raycaster()
+ assert.equal(BR_SOCKET_HOLES.length,3)
+ for(const [x,y] of BR_SOCKET_HOLES){ray.set(new THREE.Vector3(x,y,.1),new THREE.Vector3(0,0,-1));assert.equal(ray.intersectObject(mesh).length,0)}
+ ray.set(new THREE.Vector3(.004,-.006,.1),new THREE.Vector3(0,0,-1));assert.ok(ray.intersectObject(mesh).length>0)
+ g.face.dispose();g.rim.dispose();(mesh.material as THREE.Material).dispose()
+})
