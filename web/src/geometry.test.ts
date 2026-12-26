@@ -206,3 +206,5 @@ test('adaptive performance uses observed high refresh rate and bounds resolution
  assert.equal(adjustedDpr(.55,25,60,0,true,'auto'),limits(true,'auto').min)
  assert.equal(adjustedDpr(.9,120,120,5,true,'fluid'),limits(true,'fluid').max)
 })
+
+test('maximum quality keeps the highest render resolution despite low FPS',()=>{assert.equal(limits(true,'quality').start,1.5);assert.equal(adjustedDpr(1.5,25,120,0,true,'quality'),1.5)})

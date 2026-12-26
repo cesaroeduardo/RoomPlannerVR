@@ -2,8 +2,8 @@ export type RenderMode='auto'|'fluid'|'quality'
 export type FrameStats={fps:number,refresh:number,dpr:number}
 export const cap=(n:number,lo:number,hi:number)=>Math.min(hi,Math.max(lo,n))
 export function limits(mobile:boolean,mode:RenderMode){
- return mobile?mode==='fluid'?{min:.50,start:.70,max:.90}:mode==='quality'?{min:.85,start:1.15,max:1.35}:{min:.55,start:.85,max:1.15}
- :mode==='fluid'?{min:.65,start:.9,max:1.15}:mode==='quality'?{min:1,start:1.40,max:1.5}:{min:.65,start:1.10,max:1.5}
+ return mobile?mode==='fluid'?{min:.50,start:.70,max:.90}:mode==='quality'?{min:1.5,start:1.5,max:1.5}:{min:.55,start:.85,max:1.15}
+ :mode==='fluid'?{min:.65,start:.9,max:1.15}:mode==='quality'?{min:1.5,start:1.5,max:1.5}:{min:.65,start:1.10,max:1.5}
 }
 /** RAF measurements, never the display's advertised specification. */
 export function frameStats(seconds:number[]){
