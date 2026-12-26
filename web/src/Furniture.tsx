@@ -110,9 +110,10 @@ function ComponentLabel({p,w,h,text,color='#d5dbdc'}:{p:Vec,w:number,h:number,te
  useEffect(()=>()=>texture.dispose(),[texture])
  return <mesh position={p} rotation={[0,-Math.PI/2,0]}><planeGeometry args={[w,h]}/><meshStandardMaterial map={texture} transparent roughness={.65} depthWrite={false}/></mesh>
 }
-function CaseFan({p,r=.045,rotation=[0,0,0]}:{p:Vec,r?:number,rotation?:Vec}){
+function CaseFan({p,r=.045,rotation=[0,0,0],led}:{p:Vec,r?:number,rotation?:Vec,led?:boolean}){
  return <group position={p} rotation={rotation}>
  <mesh rotation={[-Math.PI/2,0,0]}><ringGeometry args={[r*.80,r,30]}/><meshStandardMaterial color="#44474c" roughness={.8} side={THREE.DoubleSide}/></mesh>
+ {led!==undefined&&<mesh position={[0,.0015,0]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[r*.83,r*.95,36]}/><meshStandardMaterial color={led?"#b8dcff":"#34383e"} emissive="#79b8ff" emissiveIntensity={led?2.1:0} roughness={.5} side={THREE.DoubleSide}/></mesh>}
  {Array.from({length:7},(_,i)=><group key={i} rotation={[0,i*Math.PI*2/7,0]}><Box p={[r*.46,0,0]} s={[r*.66,.003,r*.23]} c="#303438" rot={[0,.34,0]} r={.001}/></group>)}
  <Cylinder p={[0,0,0]} top={r*.25} bottom={r*.25} h={.006} c="#35383b"/>
  </group>
@@ -123,7 +124,8 @@ function CoolantTube({points}:{points:Vec[]}){
  return <mesh geometry={geom}><meshStandardMaterial color="#222327" roughness={.85}/></mesh>
 }
 function GlassComputer(){
- return <group name="PC esquerdo · RTX 3060 Ti e water cooler">
+ const scene=useInteractions(),led=scene.state.pcLeds
+ return <group name="PC esquerdo · RTX 3060 Ti e water cooler" onClick={sceneClick(scene,'pcLeds')}>
  {/* Real case envelope and removable tempered glass on the left side. */}
  <Box p={[.089,.2315,0]} s={[.014,.463,.352]} c="#232426" r={.003}/>
  <Box p={[0,.009,0]} s={[.188,.018,.352]} c="#232426" r={.003}/>
@@ -132,14 +134,14 @@ function GlassComputer(){
  <Box p={[0,.232,.172]} s={[.188,.443,.014]} c="#202123" r={.006}/>
  <Box p={[0,.095,0]} s={[.171,.122,.335]} c="#242527" r={.004}/>
  {Array.from({length:9},(_,i)=><Box key={i} p={[0,.12+i*.029,.181]} s={[.126,.004,.002]} c="#414244"/>)}
- <Box p={[-.058,.426,.182]} s={[.012,.006,.003]} c="#c9d3e7" em={.32} r={.002}/>
+ <Box p={[-.058,.426,.182]} s={[.012,.006,.003]} c={led?"#c9d3e7":"#424449"} em={led?.85:0} r={.002}/>
  {/* Motherboard and VRM. Components face the transparent left panel. */}
  <Box p={[.069,.278,-.022]} s={[.003,.275,.265]} c="#31343b"/>
  <Box p={[.063,.399,-.070]} s={[.011,.038,.125]} c="#515359"/>
  <Box p={[.064,.330,-.126]} s={[.010,.085,.024]} c="#4a4c50"/>
  {Array.from({length:6},(_,i)=><Box key={i} p={[.065,.245-i*.009,-.122]} s={[.004,.004,.025]} c="#55585b"/>)}
  {/* Two DDR4 HyperX Fury style DIMMs. */}
- {[.035,.052].map((z,i)=><group key={z}><Box p={[.045,.329,z]} s={[.037,.128,.010]} c="#292b2f" r={.002}/><Box p={[.031,.331,z]} s={[.004,.117,.008]} c="#55585c"/><Box p={[.029,.370,z]} s={[.002,.044,.007]} c="#c9cdd1"/><Box p={[.055,.386,z]} s={[.026,.006,.010]} c="#151618"/></group>)}
+ {[.035,.052].map((z,i)=><group key={z}><Box p={[.045,.329,z]} s={[.037,.128,.010]} c="#292b2f" r={.002}/><Box p={[.031,.331,z]} s={[.004,.117,.008]} c="#55585c"/><Box p={[.029,.370,z]} s={[.002,.044,.007]} c="#c9cdd1"/><Box p={[.055,.386,z]} s={[.026,.006,.010]} c={led?"#a3d5ff":"#34363c"} em={led?1.5:0}/></group>)}
  {/* GPU: dual-fan RTX 3060 Ti reference-size shroud, backplate, heatsink, PCI bracket. */}
  <Box p={[.003,.191,-.012]} s={[.128,.043,.246]} c="#222428" r={.006}/>
  <Box p={[.003,.215,-.012]} s={[.124,.005,.244]} c="#44464a"/>
@@ -150,13 +152,15 @@ function GlassComputer(){
  <Box p={[.005,.192,-.143]} s={[.122,.034,.008]} c="#626569"/>
  {/* AIO pump on the CPU, two hoses to the radiator and top case fans. */}
  <Cylinder p={[.043,.325,-.035]} top={.035} bottom={.035} h={.034} c="#16171a" rot={[0,0,Math.PI/2]}/>
- <Cylinder p={[.024,.325,-.035]} top={.027} bottom={.027} h={.002} c="#777c82" rot={[0,0,Math.PI/2]}/>
+ <Cylinder p={[.024,.325,-.035]} top={.027} bottom={.027} h={.002} c={led?"#9fcfff":"#777c82"} em={led?1.3:0} rot={[0,0,Math.PI/2]}/>
  <Cylinder p={[.022,.325,-.035]} top={.022} bottom={.022} h={.003} c="#272a30" rot={[0,0,Math.PI/2]}/>
  <CoolantTube points={[[.030,.351,-.035],[.012,.396,-.064],[-.01,.422,-.09],[-.015,.434,-.135]]}/>
  <CoolantTube points={[[.028,.347,-.014],[.005,.391,-.015],[-.022,.423,-.050],[-.031,.434,-.124]]}/>
  <Box p={[0,.435,-.026]} s={[.144,.020,.258]} c="#282a2c" r={.002}/>
- {[-.089,.032].map(z=><CaseFan key={z} p={[0,.421,z]} r={.052} rotation={[Math.PI,0,0]}/>)}
- <CaseFan p={[0,.343,-.158]} r={.045} rotation={[Math.PI/2,0,0]}/>
+ {[-.089,.032].map(z=><CaseFan key={z} p={[0,.421,z]} r={.052} rotation={[Math.PI,0,0]} led={led}/>)}
+ <CaseFan p={[0,.343,-.158]} r={.045} rotation={[Math.PI/2,0,0]} led={led}/>
+ <Box p={[-.081,.424,0]} s={[.007,.004,.306]} c={led?"#c0e2ff":"#35373b"} em={led?2.1:0}/>
+ <pointLight position={[-.035,.315,.025]} intensity={led?.25:0} color="#91c7ff" distance={.60} decay={2}/>
  {/* Four slender trim edges, screws, and translucent side panel. */}
  {[-.167,.167].map(z=><Box key={z} p={[-.094,.2315,z]} s={[.006,.440,.014]} c="#1e2022"/>)}
  {[.026,.437].map(y=><Box key={y} p={[-.094,y,0]} s={[.006,.019,.339]} c="#1d1e20"/>)}
@@ -402,6 +406,17 @@ function AnittaSofa(){
  </group>
  </group>
 }
+function SecondBrainBook({height}:{height:number}){
+ const cover=useTexture(import.meta.env.BASE_URL+'textures/segundo-cerebro.jpg');cover.colorSpace=THREE.SRGBColorSpace;cover.anisotropy=4
+ const w=.160,d=.230,h=.018
+ return <group name="Criando um Segundo Cérebro · Tiago Forte · Sextante" position={[.016,height+.001,0]} rotation={[0,.22,0]}>
+  <Box p={[0,h/2,0]} s={[w-.004,h-.002,d-.004]} c="#eee9d9" r={.001}/>
+  <Box p={[0,.0008,0]} s={[w,.0016,d]} c="#e7e2d3" r={.0005}/>
+  <Box p={[-w/2+.0015,h/2,0]} s={[.003,h,d]} c="#e8e1d1" r={.0007}/>
+  {Array.from({length:10},(_,i)=><group key={i}><Box p={[w/2-.0012,.002+i*.0015,0]} s={[.0005,.00022,d-.003]} c="#cfc8b8"/><Box p={[0,.002+i*.0015,d/2-.0012]} s={[w-.004,.00022,.0005]} c="#cfc8b8"/></group>)}
+  <mesh position={[0,h+.001,0]} rotation={[-Math.PI/2,0,0]} castShadow receiveShadow><planeGeometry args={[w,d]}/><meshStandardMaterial map={cover} roughness={.72} color="#ffffff"/></mesh>
+ </group>
+}
 function SideTable(){
  const t=SIDE_TABLE,legs=sideTableFrame()
  return <group name="Mesa lateral de madeira e arame circular">
@@ -409,7 +424,7 @@ function SideTable(){
   <mesh position={[0,.010,0]} rotation={[-Math.PI/2,0,0]} castShadow receiveShadow><torusGeometry args={[t.baseRadius,t.legRadius,10,64]}/><meshStandardMaterial color="#252526" metalness={.56} roughness={.45}/></mesh>
   <mesh position={[0,t.topY-t.topThickness/2,0]} rotation={[-Math.PI/2,0,0]} castShadow receiveShadow><torusGeometry args={[t.topRingRadius,t.legRadius,10,64]}/><meshStandardMaterial color="#252526" metalness={.56} roughness={.45}/></mesh>
   {legs.map((l,i)=><Rod key={i} a={l.a} b={l.b} r={t.legRadius} c="#252526"/>)}
-  <Plant p={[0,t.height,0]} size={.13}/>
+  <SecondBrainBook height={t.height}/>
  </group>
 }
 export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLightBrightness=45,keyLightTemperature=4500}:{id:ItemId,height:number,doors:boolean,light:number,onHeight?:(x:number)=>void,keyLightOn?:boolean,keyLightBrightness?:number,keyLightTemperature?:number}){
@@ -461,6 +476,6 @@ export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLig
  {[-.145,.145].map((x,i)=><ComputerTower key={x} p={[x,.059,-.025]} variant={i}/>)}
  <HuaweiRouter/>
  </group>
- case 'ac':return <group><Box p={[0,2.365,0]} s={[1,.29,.21]} c="#202122" r={.033}/><Box p={[0,2.264,.082]} s={[.92,.04,.044]} c="#08090a" r={.008}/><Box p={[.38,2.405,.107]} s={[.04,.015,.002]} c="#74a5a4" em={.5}/></group>
+ case 'ac':return <group name="Ar-condicionado split preto" onClick={sceneClick(scene,'acOn')}><Box p={[0,2.365,0]} s={[1,.29,.21]} c="#202122" r={.033}/><Box p={[0,2.264,.082]} s={[.92,.04,.044]} c="#08090a" r={.008}/><group position={[0,2.267,.104]} rotation={[scene.state.acOn?-.35:0,0,0]}><Box p={[0,-.013,.014]} s={[.91,.012,.035]} c="#26272a" r={.003}/></group><Box p={[.38,2.405,.107]} s={[.04,.015,.002]} c={scene.state.acOn?"#85cac5":"#343638"} em={scene.state.acOn?1.2:0}/></group>
  }
 }

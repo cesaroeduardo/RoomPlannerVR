@@ -1,7 +1,7 @@
 /** Procedural, non-musical room Foley. Each source has its own 3D position. */
-export type MechanicalKind='door'|'blind'|'desk'
+export type MechanicalKind='door'|'blind'|'desk'|'ac'
 type MovingSound={panner:PannerNode,gain:GainNode,loop:AudioBuffer,source:AudioBufferSourceNode|null,moving:boolean,stoppedAt:number,closing:boolean}
-export type MechanicalAudio={motion:(kind:MechanicalKind,velocity:number,closed:boolean)=>void,position:(kind:MechanicalKind,point:[number,number,number])=>void,switchClick:(point:[number,number,number],on:boolean)=>void,dispose:()=>void}
+export type MechanicalAudio={motion:(kind:MechanicalKind,velocity:number,closed:boolean)=>void,position:(kind:MechanicalKind,point:[number,number,number])=>void,switchClick:(point:[number,number,number],on:boolean)=>void,airConditioner:(point:[number,number,number],on:boolean,beep?:boolean)=>void,dispose:()=>void}
 
 const envelope=(t:number,d:number,attack=.009)=>Math.min(1,t/attack)*Math.pow(Math.max(0,1-t/d),2)
 export function createMechanicalAudio(ctx:AudioContext,roomReverb:ConvolverNode):MechanicalAudio{
@@ -19,6 +19,8 @@ export function createMechanicalAudio(ctx:AudioContext,roomReverb:ConvolverNode)
  const motor=buffer(.75,(t,w,low)=>{const roll=Math.sin(Math.PI*t/.75)**.18;return roll*(.09*Math.sin(2*Math.PI*108*t+.13*Math.sin(2*Math.PI*7*t))+.05*Math.sin(2*Math.PI*216*t)+.025*Math.sin(2*Math.PI*324*t)+.18*low+.012*w)})
  const relayOn=buffer(.085,(t,w,low)=>envelope(t,.085,.001)*(.28*w+.33*low+.19*Math.sin(2*Math.PI*380*t)*Math.exp(-32*t)))
  const relayOff=buffer(.070,(t,w,low)=>envelope(t,.070,.001)*(.24*w+.29*low+.17*Math.sin(2*Math.PI*275*t)*Math.exp(-36*t)))
+ const airLoop=buffer(2.3,(t,w,low)=>{const edge=Math.min(1,t/.055,(2.3-t)/.055);return edge*(.11*low+.012*w+.025*Math.sin(2*Math.PI*59*t)*(.80+.20*Math.sin(t*3)))})
+ const acBeep=buffer(.20,(t,w,low)=>{const env=Math.min(1,t/.008,Math.max(0,(.20-t)/.045));return env*(.22*Math.sin(2*Math.PI*2250*t)+.025*Math.sin(2*Math.PI*4500*t))})
  const latch=buffer(.15,(t,w,low)=>{const a=envelope(t,.07,.002),b=t>.039?envelope(t-.039,.11,.002):0;return a*(.22*w+.52*low)+b*(.08*w+.28*Math.sin(2*Math.PI*178*t)+.16*low)})
  const close=buffer(.22,(t,w,low)=>envelope(t,.22,.003)*(.36*low+.15*w+.31*Math.sin(2*Math.PI*79*t)*Math.exp(-18*t)+.09*Math.sin(2*Math.PI*232*t)*Math.exp(-24*t)))
  const slat=buffer(.12,(t,w,low)=>envelope(t,.12,.003)*(.22*(w-low)+.15*Math.sin(2*Math.PI*490*t)*Math.exp(-29*t)))
@@ -29,14 +31,22 @@ export function createMechanicalAudio(ctx:AudioContext,roomReverb:ConvolverNode)
   const gain=ctx.createGain();gain.gain.value=0;gain.connect(panner)
   return {panner,gain,loop,source:null,moving:false,stoppedAt:-Infinity,closing:false}
  }
- const effects={door:make([.88,1.05,4.91],doorLoop),blind:make([.865,1.96,.04],blindLoop),desk:make([.38,.55,1.8],motor)}
+ const effects={door:make([.88,1.05,4.91],doorLoop),blind:make([.865,1.96,.04],blindLoop),desk:make([.38,.55,1.8],motor),ac:make([2.69,2.365,1.9],airLoop)}
  const switchEffect=make([1.114,1.225,4.90],relayOn)
  const hits=new Set<AudioBufferSourceNode>()
  function hit(s:MovingSound,b:AudioBuffer,volume:number){
   const src=ctx.createBufferSource(),g=ctx.createGain();src.buffer=b;g.gain.value=volume;src.connect(g).connect(s.panner);hits.add(src);src.onended=()=>{hits.delete(src);src.disconnect();g.disconnect()};src.start()
  }
  const place=(s:MovingSound,point:[number,number,number])=>{const p=s.panner;if(p.positionX){p.positionX.value=point[0];p.positionY.value=point[1];p.positionZ.value=point[2]}else p.setPosition(...point)}
- return {position(kind,point){place(effects[kind],point)},switchClick(point,on){if(ctx.state!=='running')return;place(switchEffect,point);hit(switchEffect,on?relayOn:relayOff,.43)},motion(kind,velocity,closed){
+ return {position(kind,point){place(effects[kind],point)},airConditioner(point,on,beep=true){
+  if(ctx.state!=='running')return
+  const s=effects.ac,t=ctx.currentTime;place(s,point)
+  if(s.moving===on)return
+  if(beep)hit(s,acBeep,.62)
+  s.moving=on
+  if(on){const src=ctx.createBufferSource();src.buffer=s.loop;src.loop=true;src.connect(s.gain);src.start();s.source=src;s.gain.gain.setTargetAtTime(.55,t,.18)}
+  else{s.gain.gain.setTargetAtTime(0,t,.14);if(s.source){const src=s.source;s.source=null;src.stop(t+.65);src.onended=()=>src.disconnect()}}
+ },switchClick(point,on){if(ctx.state!=='running')return;place(switchEffect,point);hit(switchEffect,on?relayOn:relayOff,.43)},motion(kind,velocity,closed){
   if(ctx.state!=='running')return
   const s=effects[kind],t=ctx.currentTime,moving=Math.abs(velocity)>.008
   if(moving){

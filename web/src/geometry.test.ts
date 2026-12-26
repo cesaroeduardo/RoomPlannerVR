@@ -104,6 +104,9 @@ test('mechanical sounds wait for movement, use distinct spatial sources, and pla
  graph.motion('desk',0,false);assert.equal(sources.length,9)
  graph.switchClick([1.114,1.225,4.90],true);graph.switchClick([1.114,1.225,4.90],false);assert.equal(sources.length,11)
  assert.notEqual(sources[9].buffer,sources[10].buffer)
+ graph.airConditioner([2.69,2.31,1.9],true);assert.equal(sources.length,13);assert.equal(sources[12].loop,true)
+ graph.airConditioner([2.69,2.31,1.9],true);assert.equal(sources.length,13)
+ graph.airConditioner([2.69,2.31,1.9],false);assert.equal(sources.length,14)
  graph.dispose()
 })
 
@@ -237,3 +240,10 @@ test('desk display switches exactly between 74cm and 118cm using continuous moti
  assert.equal(deskHeightAt(.74,1.18,0),.74);assert.equal(deskHeightAt(.74,1.18,1),1.18)
  assert.equal(deskHeightAt(.74,1.18,.5),.96);assert.ok(deskTravelSeconds(.74,1.18)>2)
 })
+
+test('the glass PC lights toggle independently of the monitors and room lamps',()=>{
+ const initial=newSceneStates();assert.equal(initial.pcLeds,true)
+ const next=changeSceneControl(initial,'pcLeds',false);assert.equal(next.pcLeds,false);assert.equal(next.ceiling,true);assert.equal(next.monitorMain,true);assert.equal(changeSceneControl(next,'pcLeds').pcLeds,true)
+})
+
+test("air conditioner power is independent of room lamps and PC LEDs",()=>{const s=newSceneStates();assert.equal(s.acOn,false);const on=changeSceneControl(s,"acOn",true);assert.equal(on.acOn,true);assert.equal(on.ceiling,s.ceiling);assert.equal(on.pcLeds,s.pcLeds)})

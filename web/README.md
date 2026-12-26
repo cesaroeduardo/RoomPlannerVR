@@ -86,3 +86,5 @@ Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle va
 - A Alexa toca/pausa um reggae instrumental original de demonstração dentro do ambiente, sem Spotify. O painel permite substituí-lo por um arquivo de áudio do usuário, sem upload ou redistribuição. O navegador guarda o arquivo neste aparelho. O áudio usa posicionamento HRTF, atenuação por distância e uma curta reverberação de sala; em primeira pessoa e VR o ouvinte acompanha a câmera.
 - A barra de carregamento avança gradualmente de acordo com os recursos concluídos e mantém um brilho contínuo enquanto a primeira renderização está pendente.
 - Todas as vistas são disponibilizadas em Antes e Depois. Webcam e cadeira acompanham a posição original do setup, incluindo movimento e colisões com o sofá em L no Antes.
+
+- Capa de *Criando um Segundo Cérebro* (Tiago Forte, Editora Sextante, ISBN 9786555646610), [imagem de divulgação da editora](https://sextante.com.br/products/criando-um-segundo-cerebro). Livro modelado em 16 × 23 cm.

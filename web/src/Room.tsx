@@ -314,6 +314,17 @@ function LightFoley({p,desk}:{p:SceneProps,desk:Pose}){
  },[p.controls,p.spatialAudio,p.layout,desk,p.height])
  return null
 }
+function AirFoley({p}:{p:SceneProps}){
+ const previous=useRef(p.controls.acOn)
+ useEffect(()=>{
+  const changed=previous.current!==p.controls.acOn;previous.current=p.controls.acOn
+  const g=p.spatialAudio.current;if(!g)return
+  const active=p.palette==='project'&&p.controls.acOn,point=localPoint(p.layout.ac,0,2.31,.07)
+  const apply=()=>g.mechanical.airConditioner(point,active,changed&&p.palette==='project')
+  if(g.context.state==='running')apply();else if(active||changed)void g.context.resume().then(apply).catch(()=>{})
+ },[p.controls.acOn,p.palette,p.layout.ac,p.spatialAudio])
+ return null
+}
 function WebcamAim({layout,height}:{layout:Layout,height:number}){
  const {camera}=useThree()
  useFrame(()=>{camera.position.set(...localPoint(layout.desk,-.20,height+.563,-.194));camera.lookAt(layout.chair.x,1.25,layout.chair.z)})
@@ -379,7 +390,7 @@ function World(p:SceneProps){
   else setFurnitureCount(n=>n+1)
  }
  useEffect(()=>{if(stage===1&&furnitureCount===0&&!before)setFurnitureCount(1)},[stage,furnitureCount,before])
- return <><VRRig/><CameraRig key={p.view+(p.view==='seat'||p.view==='webcam'?p.palette:'')} view={p.view} dragging={dragging} layout={cameraLayout} before={before} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><SpatialAudioRig graph={p.spatialAudio} desk={cameraLayout.desk} height={p.height} view={p.view}/><LightFoley p={p} desk={cameraLayout.desk}/><Lighting mode={p.light} blindMotion={blindMotion} quality={stage>=3} mobile={p.mobile} renderMode={p.renderMode}/>
+ return <><VRRig/><CameraRig key={p.view+(p.view==='seat'||p.view==='webcam'?p.palette:'')} view={p.view} dragging={dragging} layout={cameraLayout} before={before} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><SpatialAudioRig graph={p.spatialAudio} desk={cameraLayout.desk} height={p.height} view={p.view}/><LightFoley p={p} desk={cameraLayout.desk}/><AirFoley p={p}/><Lighting mode={p.light} blindMotion={blindMotion} quality={stage>=3} mobile={p.mobile} renderMode={p.renderMode}/>
  <Box p={[N/2,-.127,D/2]} s={[N,.25,D]} c="#77746e"/><Box p={[W/2,-.127,(L+D)/2]} s={[W,.25,L-D]} c="#77746e"/>
  {!floorDetailed&&<Suspense fallback={<FloorSurface/>}><Floor/><StagePainted id="floor" onPaint={()=>{if(stage===0){setStage(1);p.onLoadStage('furniture')}}}/></Suspense>}
  {stage>=1&&(before?<Suspense fallback={null}><BeforeFurniture seat={seat} seatActive={p.view==='seat'} light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>{advancing&&<StagePainted id="before-furniture" onPaint={()=>{p.onFurnitureProgress(1);p.onLoadStage('walls');setStage(2)}}/>}</Suspense>:visibleFurniture.map((i,index)=><Suspense key={i.id} fallback={null}><CutawaySurface show={drawFurniture(i.id)}><Movable id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/></CutawaySurface>{advancing&&index===visibleFurniture.length-1&&<StagePainted id={i.id} onPaint={advanceFurniture}/>}</Suspense>))}
