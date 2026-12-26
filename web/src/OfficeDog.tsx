@@ -2,6 +2,8 @@ import {useMemo,useRef,type RefObject} from 'react'
 import {useFrame} from '@react-three/fiber'
 import * as THREE from 'three'
 import type {Pose,Vec} from './geometry'
+import type {SpatialAudioGraph} from './SpatialAudio'
+import {dogFoleyEvents,sniffDip} from './dogFoley'
 import {DOG_TIME as T,JUMP_APPROACH,REST_FRONT_DISTANCE,dogLeap,dogCircle} from './dogMotion'
 
 // Poco: muted cream/isabella merle, medium brown-taupe patches, tan points,
@@ -84,8 +86,9 @@ function sample(points:Waypoint[],t:number,sofaRotation:number){
  return {p,dx,dz,jump,rest,prep,circle,spin,u}
 
 }
-export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{requested:boolean,sofa:Pose,desk:Pose,before:boolean,onOccupied:(v:boolean)=>void}){
+export default function OfficeDog({requested,sofa,desk,before,onOccupied,audio}:{requested:boolean,sofa:Pose,desk:Pose,before:boolean,onOccupied:(v:boolean)=>void,audio:RefObject<SpatialAudioGraph|null>}){
  const root=useRef<THREE.Group>(null),body=useRef<THREE.Group>(null),lying=useRef(0),shapeFlex=useRef(0),legs=useRef<(THREE.Group|null)[]>([]),tail=useRef<THREE.Group>(null),head=useRef<THREE.Group>(null),collar=useRef<THREE.Mesh>(null),eyes=useRef<(THREE.Group|null)[]>([])
+ const previousFoley=useRef(Number.NaN)
  const state=useRef({active:false,t:0,delay:.72,dir:1,exitPause:0,routeKey:'',points:route(sofa,before)})
  const tailGeo=useMemo(()=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(0,.02,-.045),new THREE.Vector3(.012,.062,-.102),new THREE.Vector3(.030,.092,-.178)]),14,.012,8,false),[])
  useFrame((_,dt)=>{
@@ -93,7 +96,7 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{reque
   const routeKey=[before,sofa.x,sofa.z,sofa.rotation].join(':')
   const changed=q.routeKey!==routeKey
   if(changed){q.routeKey=routeKey;q.points=route(sofa,before);if(q.active&&requested&&q.t>=T.land&&q.t<T.exit)q.t=T.hold}
-  if(!q.active){g.visible=false;if(!requested){q.delay=.72;return}q.delay-=dt;if(q.delay>0)return;q.active=true;q.t=0;q.dir=1;q.exitPause=0;q.points=route(sofa,before);onOccupied(true)}
+  if(!q.active){previousFoley.current=Number.NaN;g.visible=false;if(!requested){q.delay=.72;return}q.delay-=dt;if(q.delay>0)return;q.active=true;q.t=0;q.dir=1;q.exitPause=0;q.points=route(sofa,before);onOccupied(true)}
   if(!requested){
    // Uncurl and lift the head before jumping down, rather than sliding off the sofa.
    if(q.t>=T.land&&q.t<T.exit){q.t=T.exit;q.exitPause=.85;q.dir=1}
@@ -106,6 +109,7 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{reque
   else q.t+=dt*q.dir*(requested?1:1.7)
   if(q.t<=0&&q.dir<0||q.t>=T.end){q.active=false;q.delay=.72;g.visible=false;onOccupied(false);return}
   const v=sample(q.points,q.t,sofa.rotation),walk=Math.hypot(v.dx,v.dz)>.01||v.circle,resting=v.rest&&requested,prep=v.prep?Math.sin(Math.PI*v.u):0
+  const prev=changed?Number.NaN:previousFoley.current;previousFoley.current=q.t
   g.visible=true;g.position.copy(v.p);if(walk&&!v.jump)g.position.y+=Math.abs(Math.sin(q.t*15))*.010;g.rotation.x=THREE.MathUtils.lerp(g.rotation.x,v.jump?-.23*Math.sin(2*Math.PI*v.u):0,Math.min(1,dt*12))
   const approach=q.points.find(w=>w.t===T.takeoff)!.p,landing=q.points.find(w=>w.t===T.land)!.p,baseAngle=Math.atan2(landing[0]-approach[0],landing[2]-approach[2])
   if(v.circle)g.rotation.y=sofa.rotation*Math.PI/180+Math.PI-v.spin
@@ -116,9 +120,15 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied}:{reque
   if(body.current)body.current.position.y=-.067*lie-.034*prep
   for(let i=0;i<4;i++){const leg=legs.current[i];if(!leg)continue;const phase=q.t*15+(i===0||i===3?0:Math.PI),angle=v.jump?-(i%2===0?.88:.62)*Math.sin(Math.PI*v.u):v.prep?(i%2===0?-.45:.80)*prep:walk?Math.sin(phase)*.48:0,baseX=(i<2?-1:1)*(i%2===0?.052:.045),baseZ=i%2===0?.142:-.165,bent=blendCurl(baseX,baseZ,bend);leg.rotation.x=THREE.MathUtils.lerp(leg.rotation.x,angle*(1-lie)+(i%2===0?-1.32:1.22)*lie,Math.min(1,dt*20));leg.rotation.y=bent.angle+(i<2?.24:-.24)*lie;leg.position.set(bent.x,.145-.065*lie-.032*prep+(walk&&!v.jump?Math.max(0,Math.sin(phase))*.022:0),bent.z)}
   if(tail.current){const bent=blendCurl(0,-.24,bend);tail.current.position.set(bent.x,.175-.104*lie,bent.z);tail.current.rotation.set(-.87*lie,bent.angle-1.20*lie+Math.sin(q.t*17)*.32*(1-lie),0)}
-  if(head.current){const bent=blendCurl(0,.256,bend);head.current.position.set(bent.x,.252-.003*lie,bent.z);head.current.rotation.set(walk?Math.sin(q.t*15)*.035:.07*lie+.19*prep,bent.angle+.29*lie,.055*lie)}
+  if(head.current){const bent=blendCurl(0,.256,bend);head.current.position.set(bent.x,.252-.003*lie,bent.z);head.current.rotation.set((walk?Math.sin(q.t*15)*.035:.07*lie+.19*prep)+(requested&&q.dir>0?sniffDip(q.t):0),bent.angle+.29*lie,.055*lie)}
   if(collar.current){const bent=blendCurl(0,.223,bend);collar.current.position.set(bent.x,.217,bent.z);collar.current.rotation.set(1.08,bent.angle,0,'YXZ')}
   for(const eye of eyes.current)if(eye)eye.scale.y=1-.17*lie
+  const sound=audio.current?.dog
+  if(sound){const a=g.rotation.y,x=v.p.x,z=v.p.z
+   sound.position([x,v.p.y+.025,z],[x+Math.sin(a)*.36,v.p.y+.22,z+Math.cos(a)*.36])
+   const onFloor=v.p.y<.025&&!v.jump&&!v.circle&&!v.rest,inside=z<=4.96&&z>=0
+   for(const event of dogFoleyEvents(prev,q.t,onFloor,inside,walk&&!v.prep,requested&&q.dir>0))sound.play(event)
+  }
 
  })
  return <group ref={root} visible={false} name="isabella-dapple-dachshund">

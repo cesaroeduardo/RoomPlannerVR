@@ -102,3 +102,17 @@ test('mechanical sounds wait for movement, use distinct spatial sources, and pla
  assert.equal(panners[0].positionZ.value,4.91);assert.equal(panners[1].positionZ.value,.04)
  graph.dispose()
 })
+
+import {dogFoleyEvents,sniffDip} from './dogFoley.ts'
+test('Poco Foley follows paw contact and sniff timing, with no idle, outside, or airborne footsteps',()=>{
+ assert.deepEqual(dogFoleyEvents(.19,.23,true,true,true,true),['step'])
+ assert.deepEqual(dogFoleyEvents(.23,.19,true,true,true,false),['step'])
+ assert.deepEqual(dogFoleyEvents(2.06,2.08,true,true,true,true),['sniff'])
+ assert.deepEqual(dogFoleyEvents(2.06,2.08,true,true,true,false),[])
+ assert.deepEqual(dogFoleyEvents(.19,.23,false,true,true,true),[])
+ assert.deepEqual(dogFoleyEvents(.19,.23,true,false,true,true),[])
+ assert.deepEqual(dogFoleyEvents(11.5,11.5,false,true,false,true),[])
+ assert.deepEqual(dogFoleyEvents(13.04,13.06,true,true,false,false),['land'])
+ assert.deepEqual(dogFoleyEvents(2,11.5,true,true,true,true),[])
+ assert.ok(sniffDip(2.07)>.1);assert.equal(sniffDip(11.5),0)
+})
