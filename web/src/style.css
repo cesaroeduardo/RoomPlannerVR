@@ -180,3 +180,5 @@ select option{background:#242424;color:#f2f2f2}
 .audio-note.audio-error{color:#efa6a3}
 .audio-title{overflow-wrap:anywhere}
 .mobile-shell .audio-file-picker,.mobile-shell .file-actions button{min-height:42px}
+
+.performance-readout{margin:8px 0 0;font-variant-numeric:tabular-nums}

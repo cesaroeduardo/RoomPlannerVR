@@ -96,6 +96,7 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied,audio}:
   const routeKey=[before,sofa.x,sofa.z,sofa.rotation].join(':')
   const changed=q.routeKey!==routeKey
   if(changed){q.routeKey=routeKey;q.points=route(sofa,before);if(q.active&&requested&&q.t>=T.land&&q.t<T.exit)q.t=T.hold}
+  if(q.active&&requested&&!changed&&q.t===T.hold&&lying.current>.998&&shapeFlex.current>.998)return
   if(!q.active){previousFoley.current=Number.NaN;g.visible=false;if(!requested){q.delay=.72;return}q.delay-=dt;if(q.delay>0)return;q.active=true;q.t=0;q.dir=1;q.exitPause=0;q.points=route(sofa,before);onOccupied(true)}
   if(!requested){
    // Uncurl and lift the head before jumping down, rather than sliding off the sofa.

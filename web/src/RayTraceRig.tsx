@@ -22,7 +22,7 @@ function capture(scene:THREE.Scene,windowPower:number,ceilingPower:number):Probe
  let offset=0,io=0
  for(const m of meshes){
   const g=m.geometry,pos=g.attributes.position,mat=(Array.isArray(m.material)?m.material[0]:m.material) as THREE.MeshStandardMaterial,col=mat.color??fallback
-  for(let j=0;j<pos.count;j++){v.fromBufferAttribute(pos,j).applyMatrix4(m.matrixWorld);positions.set([v.x,v.y,v.z],(offset+j)*3);colors.set([col.r,col.g,col.b],(offset+j)*3)}
+  for(let j=0;j<pos.count;j++){v.fromBufferAttribute(pos,j).applyMatrix4(m.matrixWorld);const i=(offset+j)*3;positions[i]=v.x;positions[i+1]=v.y;positions[i+2]=v.z;colors[i]=col.r;colors[i+1]=col.g;colors[i+2]=col.b}
   if(g.index)for(let j=0;j<g.index.count;j++)indices[io++]=offset+g.index.getX(j)
   else for(let j=0;j<pos.count;j++)indices[io++]=offset+j
   offset+=pos.count

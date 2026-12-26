@@ -16,7 +16,7 @@ export function Box({p,s,c,r=0,rot=[0,0,0],em=0,map,surface,children}:{p:Vec,s:V
  const inferred:MaterialKind|undefined=surface??(c===wood?'wood':c===fabric||['#c2b6a4','#c3b8a7','#b6a891','#212223','#282929','#222222'].includes(c)?'fabric':c===metal?'metal':undefined)
  const maps=inferred&&inferred!=='wood'?materialMaps(inferred):undefined
  const mat=inferred==='wood'?<PhotoWood color={c}/>:<meshStandardMaterial userData={{roomWallSurface:surface==='paint'}} color={c} roughness={maps?.roughness??.80} metalness={inferred==='metal'?.25:0} map={map??maps?.color} bumpMap={maps?.bump} bumpScale={maps?.bumpScale??0} emissive={c} emissiveIntensity={em}/>
- return r?<RoundedBox position={p} args={s} radius={Math.min(r,...s.map(v=>v*.48))} smoothness={3} rotation={rot} castShadow receiveShadow>{mat}{children}</RoundedBox>:<mesh position={p} rotation={rot} castShadow receiveShadow><boxGeometry args={s}/>{mat}{children}</mesh>
+ return r?<RoundedBox position={p} args={s} radius={Math.min(r,...s.map(v=>v*.48))} smoothness={2} rotation={rot} castShadow receiveShadow>{mat}{children}</RoundedBox>:<mesh position={p} rotation={rot} castShadow receiveShadow><boxGeometry args={s}/>{mat}{children}</mesh>
 }
 function ConcreteWall({p,s,c}:{p:Vec,s:Vec,c:string}){
  const maps=materialMaps('concrete')

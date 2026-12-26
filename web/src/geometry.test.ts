@@ -195,3 +195,14 @@ test('side table wire legs connect the lower ring to the top within the original
  for(const {a,b} of legs){assert.ok(Math.abs(Math.hypot(a[0],a[2])-SIDE_TABLE.baseRadius)<1e-9);assert.ok(Math.abs(Math.hypot(b[0],b[2])-SIDE_TABLE.topRingRadius)<1e-9);assert.ok(b[1]>.48&&b[1]<SIDE_TABLE.height)}
  assert.equal(SIDE_TABLE.radius*2,.42)
 })
+
+import {frameStats,adjustedDpr,limits} from './performanceModel.ts'
+test('adaptive performance uses observed high refresh rate and bounds resolution on tablets',()=>{
+ assert.deepEqual(frameStats(Array(120).fill(1/120)),{fps:120,refresh:120})
+ assert.deepEqual(frameStats(Array(60).fill(1/60)),{fps:60,refresh:60})
+ assert.equal(adjustedDpr(.85,35,60,0,true,'auto'),.75)
+ assert.equal(adjustedDpr(.85,60,60,2,true,'auto'),.85)
+ assert.equal(adjustedDpr(.85,60,60,3,true,'auto'),.9)
+ assert.equal(adjustedDpr(.55,25,60,0,true,'auto'),limits(true,'auto').min)
+ assert.equal(adjustedDpr(.9,120,120,5,true,'fluid'),limits(true,'fluid').max)
+})

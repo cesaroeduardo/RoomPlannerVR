@@ -12,6 +12,8 @@ import OfficeDog from './OfficeDog'
 import {SceneInteractions,useInteractions,sceneClick} from './SceneInteractions'
 import type {SceneControl,SceneStates} from './sceneControls'
 import type {SpatialAudioGraph} from './SpatialAudio'
+import {AdaptivePerformance,ShadowScheduler} from './PerformanceRig'
+import type {RenderMode} from './performanceModel'
 import RayTraceRig from './RayTraceRig'
 import {hideFromCamera} from './CutawayShadow'
 import {roomLightLevels,sunlightPosition,SUN_TARGET} from './LightingModel'
@@ -24,7 +26,7 @@ export type Palette='project'|'original'
 export type LightMode='day'|'sunset'|'night'
 export type Cutaway='auto'|'all'|'none'
 export const xrStore=createXRStore({emulate:false,offerSession:false})
-export type SceneProps={rayTracing:boolean,onRayStatus:(s:string)=>void,onLoadStage:(stage:LoadStage)=>void,onFurnitureProgress:(fraction:number)=>void,onReady:(ready:boolean)=>void,spatialAudio:RefObject<SpatialAudioGraph|null>,onAlexa:()=>void,alexaPlaying:boolean,alexaTitle:string,audioElement:RefObject<HTMLAudioElement|null>,controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
+export type SceneProps={mobile:boolean,renderMode:RenderMode,rayTracing:boolean,onRayStatus:(s:string)=>void,onLoadStage:(stage:LoadStage)=>void,onFurnitureProgress:(fraction:number)=>void,onReady:(ready:boolean)=>void,spatialAudio:RefObject<SpatialAudioGraph|null>,onAlexa:()=>void,alexaPlaying:boolean,alexaTitle:string,audioElement:RefObject<HTMLAudioElement|null>,controls:SceneStates,toggleControl:(id:SceneControl)=>void,keyLightOn:boolean,keyLightBrightness:number,keyLightTemperature:number,view:View,palette:Palette,light:LightMode,cutaway:Cutaway,dimensions:boolean,outlets:boolean,height:number,onHeight:(x:number)=>void,onLookMode:(v:LookMode)=>void,gyroEnabled:boolean,door:boolean,onDogOccupied:(v:boolean)=>void,doors:boolean,blindHeight:number,onBlindToggle:()=>void,layout:Layout,edit:boolean,selected:ItemId|null,onSelect:(id:ItemId|null)=>void,onMove:(id:ItemId,p:Pose)=>void}
 const {width:W,length:L,notchX:N,notchZ:D,wall:T,ceiling:H,drop:B,door:DO,window:WI}=ROOM
 const center=new THREE.Vector3(W/2,1.1,L/2)
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0)
@@ -47,12 +49,12 @@ function Window({height,mode,motion,onToggle,audio}:{height:number,mode:LightMod
   if(mode!=='day'){const img=ctx.getImageData(0,0,cv.width,cv.height),d=img.data;for(let i=0;i<d.length;i+=4){const x=(i/4%cv.width)/cv.width,y=Math.floor(i/4/cv.width)/cv.height,r=d[i],g=d[i+1],b=d[i+2],l=.213*r+.715*g+.072*b,sky=Math.max(0,1-y/.34),warm=Math.max(0,1-x)*.38+.55;if(mode==='sunset'){d[i]=r*.93+warm*22+sky*12;d[i+1]=g*.79+warm*6;d[i+2]=b*.77+sky*7}else{const f=.115+sky*.085;d[i]=l*f*.75+2;d[i+1]=l*f*.93+6;d[i+2]=l*f*1.25+13;const sign=y>.75&&r>g*1.2&&r>b*1.25;if(sign){d[i]+=r*.11;d[i+1]+=g*.04}}}ctx.putImageData(img,0,0)}
   const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t},[source,mode])
  useEffect(()=>()=>view.dispose(),[view])
- const slats=useRef<(THREE.Group|null)[]>([]),rail=useRef<THREE.Group>(null),cords=useRef<(THREE.Group|null)[]>([]),top=WI.bottom+WI.height-.028
+ const initialized=useRef(false),slats=useRef<(THREE.Group|null)[]>([]),rail=useRef<THREE.Group>(null),cords=useRef<(THREE.Group|null)[]>([]),top=WI.bottom+WI.height-.028
  const update=()=>{const m=motion.current,dist=blindSlatDistance(SLAT_COUNT-1,m.lift,WI.height);for(let i=0;i<SLAT_COUNT;i++){const group=slats.current[i];if(group){group.position.y=top-blindSlatDistance(i,m.lift,WI.height);group.rotation.x=m.tilt}}
   if(rail.current)rail.current.position.y=top-dist-.026
   for(const cord of cords.current)if(cord){cord.position.y=top-(dist+.026)/2;cord.scale.y=dist+.026}
  }
- useFrame((_,dt)=>{const previous=motion.current;motion.current=advanceBlind(previous,height/100,dt);const next=motion.current;audio.current?.mechanical.motion('blind',(Math.abs(next.lift-previous.lift)+Math.abs(next.tilt-previous.tilt)*.28)/Math.max(dt,.001),next.lift===0);update()})
+ useFrame((_,dt)=>{const previous=motion.current;const next=advanceBlind(previous,height/100,dt),speed=Math.abs(next.lift-previous.lift)+Math.abs(next.tilt-previous.tilt)*.28;motion.current=next;audio.current?.mechanical.motion('blind',speed/Math.max(dt,.001),next.lift===0);if(!initialized.current||speed>0){update();initialized.current=true}})
  const click=(e:ThreeEvent<MouseEvent>)=>{if(!onToggle||e.delta>5)return;e.stopPropagation();onToggle()}
  return <group name="Janela e persiana interativas" onClick={onToggle?click:undefined}>
  <mesh position={[x,y,-.12]} receiveShadow={false} castShadow={false}><boxGeometry args={[WI.width,WI.height,.026]}/><meshBasicMaterial color="#2a2a2b"/></mesh>
@@ -140,19 +142,21 @@ function InteriorEnvironment({mode,motion,ceiling}:{mode:LightMode,motion:RefObj
  useFrame(()=>{const t=blindTransmission(motion.current.lift,motion.current.tilt);scene.environmentIntensity=roomLightLevels(mode,t,ceiling).environment})
  return null
 }
-function Lighting({mode,blindMotion,quality}:{mode:LightMode,blindMotion:RefObject<BlindMotion>,quality:boolean}){
+function Lighting({mode,blindMotion,quality,mobile,renderMode}:{mode:LightMode,blindMotion:RefObject<BlindMotion>,quality:boolean,mobile:boolean,renderMode:RenderMode}){
  const scene=useInteractions(),q=colors[mode],ambient=useRef<THREE.AmbientLight>(null),hemisphere=useRef<THREE.HemisphereLight>(null),sun=useRef<THREE.DirectionalLight>(null),fill=useRef<THREE.RectAreaLight>(null),ceilingSpot=useRef<THREE.SpotLight>(null)
  const sunTarget=useMemo(()=>new THREE.Object3D(),[]),lightTarget=useMemo(()=>new THREE.Object3D(),[])
  useLayoutEffect(()=>{sunTarget.position.set(...SUN_TARGET);lightTarget.position.set(ROOM.light.x,0,ROOM.light.z);if(sun.current)sun.current.target=sunTarget as unknown as typeof sun.current.target;if(ceilingSpot.current)ceilingSpot.current.target=lightTarget as unknown as typeof ceilingSpot.current.target},[sunTarget,lightTarget])
+ const shadowSize=mobile&&renderMode!=='quality'?512:1024
+ useLayoutEffect(()=>{for(const light of [sun.current,ceilingSpot.current])if(light?.shadow.map){light.shadow.map.dispose();light.shadow.map=null;light.shadow.needsUpdate=true}},[shadowSize])
  const initial=roomLightLevels(mode,blindTransmission(blindMotion.current.lift,blindMotion.current.tilt),scene.state.ceiling)
  useFrame(()=>{const t=blindTransmission(blindMotion.current.lift,blindMotion.current.tilt),levels=roomLightLevels(mode,t,scene.state.ceiling);if(ambient.current)ambient.current.intensity=levels.ambient;if(hemisphere.current)hemisphere.current.intensity=levels.hemisphere;if(sun.current)sun.current.intensity=levels.sun;if(fill.current)fill.current.intensity=levels.window})
  return <>{quality&&<InteriorEnvironment mode={mode} motion={blindMotion} ceiling={scene.state.ceiling}/>}
  <primitive object={sunTarget}/><primitive object={lightTarget}/>
  <ambientLight ref={ambient} color="#f2eee5" intensity={initial.ambient}/><hemisphereLight ref={hemisphere} color="#e4e8f5" groundColor="#8c7e68" intensity={initial.hemisphere}/>
  <rectAreaLight ref={fill} position={[WI.x+WI.width/2,WI.bottom+WI.height/2,.11]} rotation={[0,Math.PI,0]} width={WI.width-.06} height={WI.height-.06} color={mode==='night'?'#a8bbdb':q.color} intensity={initial.window}/>
- <directionalLight ref={sun} position={sunlightPosition(mode)} intensity={initial.sun} color={q.color} castShadow={quality} shadow-mapSize={[1024,1024]} shadow-camera-left={-3.4} shadow-camera-right={3.4} shadow-camera-top={3.4} shadow-camera-bottom={-3.4} shadow-camera-near={.1} shadow-camera-far={16} shadow-normalBias={.009} shadow-bias={-.000075} shadow-radius={3}/>
+ <directionalLight ref={sun} position={sunlightPosition(mode)} intensity={initial.sun} color={q.color} castShadow={quality} shadow-mapSize={[shadowSize,shadowSize]} shadow-camera-left={-3.4} shadow-camera-right={3.4} shadow-camera-top={3.4} shadow-camera-bottom={-3.4} shadow-camera-near={.1} shadow-camera-far={16} shadow-normalBias={.009} shadow-bias={-.000075} shadow-radius={3}/>
  <rectAreaLight position={[ROOM.light.x,2.50,ROOM.light.z]} rotation={[-Math.PI/2,0,0]} width={.42} height={.42} intensity={initial.ceilingArea} color="#ffe8c9"/>
- <spotLight ref={ceilingSpot} position={[ROOM.light.x,2.47,ROOM.light.z]} intensity={initial.ceilingDirect} angle={1.06} penumbra={.72} distance={5} decay={2} color="#ffe4c3" castShadow={quality&&scene.state.ceiling} shadow-mapSize={[1024,1024]} shadow-camera-near={.08} shadow-camera-far={5} shadow-normalBias={.008} shadow-bias={-.00008} shadow-radius={4}/></>
+ <spotLight ref={ceilingSpot} position={[ROOM.light.x,2.47,ROOM.light.z]} intensity={initial.ceilingDirect} angle={1.06} penumbra={.72} distance={5} decay={2} color="#ffe4c3" castShadow={quality&&scene.state.ceiling} shadow-mapSize={[shadowSize,shadowSize]} shadow-camera-near={.08} shadow-camera-far={5} shadow-normalBias={.008} shadow-bias={-.00008} shadow-radius={4}/></>
 }
 function Label({p,text,kind='dimension'}:{p:Vec,text:string,kind?:string}){
  return <Html position={p} center zIndexRange={[20,0]} style={{pointerEvents:'none'}}><div className={'scene-tag '+kind}>{text}</div></Html>
@@ -180,7 +184,7 @@ function Selection({id,p,top}:{id:ItemId,p:Pose,top:boolean}){
 }
 function Movable({id,p,dragging,setDragging,seat}:{id:ItemId,p:SceneProps,dragging:boolean,setDragging:(x:boolean)=>void,seat:RefObject<Pose>}){
  const pos=p.layout[id], obj=useRef<THREE.Group>(null), start=useRef<{dx:number,dz:number}|null>(null)
- useFrame(()=>{if(!obj.current)return;const q=id==='chair'&&p.view==='seat'?seat.current:pos;obj.current.position.set(q.x,0,q.z);obj.current.rotation.y=q.rotation*Math.PI/180})
+ useFrame(()=>{if(!obj.current||id!=='chair')return;const q=p.view==='seat'?seat.current:pos,angle=q.rotation*Math.PI/180;if(obj.current.position.x!==q.x||obj.current.position.z!==q.z)obj.current.position.set(q.x,0,q.z);if(obj.current.rotation.y!==angle)obj.current.rotation.y=angle})
 
  function down(e:ThreeEvent<PointerEvent>){if(!p.edit||e.button!==0)return;e.stopPropagation();p.onSelect(id);const match=e.ray.intersectPlane(plane,new THREE.Vector3());if(!match)return;start.current={dx:pos.x-match.x,dz:pos.z-match.z};(e.target as unknown as Element).setPointerCapture(e.pointerId);setDragging(true)}
  function move(e:ThreeEvent<PointerEvent>){if(!start.current||!dragging)return;e.stopPropagation();const match=e.ray.intersectPlane(plane,new THREE.Vector3());if(match)p.onMove(id,fit(id,{...pos,x:snap(match.x+start.current.dx),z:snap(match.z+start.current.dz)}))}
@@ -266,8 +270,9 @@ function localPoint(p:Pose,x:number,y:number,z:number):Vec{
  return [p.x+x*Math.cos(a)+z*Math.sin(a),y,p.z-x*Math.sin(a)+z*Math.cos(a)]
 }
 function SpatialAudioRig({graph,desk,height,view}:{graph:RefObject<SpatialAudioGraph|null>,desk:Pose,height:number,view:View}){
- const {gl,camera}=useThree(),xr=useXR(s=>s.session),pos=useMemo(()=>new THREE.Vector3(),[]),forward=useMemo(()=>new THREE.Vector3(),[]),up=useMemo(()=>new THREE.Vector3(),[]),rotation=useMemo(()=>new THREE.Quaternion(),[])
- useFrame(()=>{
+ const {gl,camera}=useThree(),xr=useXR(s=>s.session),pos=useMemo(()=>new THREE.Vector3(),[]),forward=useMemo(()=>new THREE.Vector3(),[]),up=useMemo(()=>new THREE.Vector3(),[]),rotation=useMemo(()=>new THREE.Quaternion(),[]),audioTick=useRef(0)
+ useFrame((_,dt)=>{
+  audioTick.current+=dt;if(audioTick.current<1/30)return;audioTick.current=0
   const audio=graph.current;if(!audio||audio.context.state!=='running')return
   const cam=xr?gl.xr.getCamera():camera
   cam.getWorldPosition(pos);cam.getWorldDirection(forward);cam.getWorldQuaternion(rotation);up.set(0,1,0).applyQuaternion(rotation)
@@ -349,12 +354,13 @@ function World(p:SceneProps){
   else setFurnitureCount(n=>n+1)
  }
  useEffect(()=>{if(stage===1&&furnitureCount===0&&!before)setFurnitureCount(1)},[stage,furnitureCount,before])
- return <><VRRig/><CameraRig key={p.view+(p.view==='seat'||p.view==='webcam'?p.palette:'')} view={p.view} dragging={dragging} layout={cameraLayout} before={before} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><SpatialAudioRig graph={p.spatialAudio} desk={cameraLayout.desk} height={p.height} view={p.view}/><Lighting mode={p.light} blindMotion={blindMotion} quality={stage>=3}/>
+ return <><VRRig/><CameraRig key={p.view+(p.view==='seat'||p.view==='webcam'?p.palette:'')} view={p.view} dragging={dragging} layout={cameraLayout} before={before} height={p.height} onLookMode={p.onLookMode} seat={seat} gyroEnabled={p.gyroEnabled}/><SpatialAudioRig graph={p.spatialAudio} desk={cameraLayout.desk} height={p.height} view={p.view}/><Lighting mode={p.light} blindMotion={blindMotion} quality={stage>=3} mobile={p.mobile} renderMode={p.renderMode}/>
  <Box p={[N/2,-.127,D/2]} s={[N,.25,D]} c="#77746e"/><Box p={[W/2,-.127,(L+D)/2]} s={[W,.25,L-D]} c="#77746e"/>
  {!floorDetailed&&<Suspense fallback={<FloorSurface/>}><Floor/><StagePainted id="floor" onPaint={()=>{if(stage===0){setStage(1);p.onLoadStage('furniture')}}}/></Suspense>}
  {stage>=1&&(before?<Suspense fallback={null}><BeforeFurniture seat={seat} seatActive={p.view==='seat'} light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>{advancing&&<StagePainted id="before-furniture" onPaint={()=>{p.onFurnitureProgress(1);p.onLoadStage('walls');setStage(2)}}/>}</Suspense>:visibleFurniture.map((i,index)=><Suspense key={i.id} fallback={null}><CutawaySurface show={drawFurniture(i.id)}><Movable id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/></CutawaySurface>{advancing&&index===visibleFurniture.length-1&&<StagePainted id={i.id} onPaint={advanceFurniture}/>}</Suspense>))}
  {stage>=2&&<Suspense fallback={null}><Architecture blindMotion={blindMotion} p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/><Electrical top={p.view==='top'&&!xr} labels={p.outlets&&!xr} visible={visible}/>{stage===2&&<StagePainted id="walls" onPaint={()=>{p.onLoadStage('detail');setStage(3)}}/>}</Suspense>}
  {stage>=3&&<Suspense fallback={null}><Floor detail/><OfficeDog audio={p.spatialAudio} requested={p.door} sofa={p.palette==='original'?{x:1.90,z:3.00,rotation:0}:p.layout.sofa} desk={before?BEFORE_DESK:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>{!floorDetailed&&<StagePainted id="detail" onPaint={()=>{setFloorDetailed(true);p.onLoadStage('ready');p.onReady(true)}}/>}</Suspense>}
+ <AdaptivePerformance mobile={p.mobile} mode={p.renderMode} enabled={floorDetailed} xr={!!xr}/><ShadowScheduler signature={raySignature+':'+p.renderMode+':'+p.keyLightBrightness+':'+p.keyLightTemperature+':'+(p.view==='seat')} door={p.door} dogInside={dogInside} mobile={p.mobile} seat={seat} seated={p.view==='seat'} enabled={stage>=3}/>
  {floorDetailed&&p.rayTracing&&!xr&&<RayTraceRig signature={raySignature} windowPower={(p.light==='day'?1.3:p.light==='sunset'?.85:.05)*blindTransmission(p.blindHeight/100,p.blindHeight===0?1.46:0)} ceilingPower={p.controls.ceiling?1.6:0} onStatus={p.onRayStatus}/>}
  {stage>=3&&!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}
  {stage>=3&&!xr&&p.edit&&p.selected&&<Selection id={p.selected} p={p.layout[p.selected]} top={p.view==='top'}/>}
