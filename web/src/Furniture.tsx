@@ -12,6 +12,7 @@ import {materialMaps,type MaterialKind} from './materials'
 import {concreteUV} from './wallTexture'
 import {nextDeskPreset} from './deskMotion'
 import {SIDE_TABLE,sideTableFrame} from './sideTable'
+import {ADDIT_BACK_ROWS,ADDIT_HEAD_ROWS,chairPanel,chairWeave} from './chairMesh'
 const dark='#30302f', metal='#191a1c', wood='#b9895b', fabric='#b8aa95', leaf='#536640'
 export function Box({p,s,c,r=0,rot=[0,0,0],em=0,map,surface,children}:{p:Vec,s:Vec,c:string,r?:number,rot?:Vec,em?:number,map?:THREE.Texture,surface?:MaterialKind,children?:ReactNode}){
  if(surface==='concrete')return <ConcreteWall p={p} s={s} c={c}/>
@@ -427,6 +428,45 @@ function SideTable(){
   <SecondBrainBook height={t.height}/>
  </group>
 }
+function MeshChairPanel({head=false}:{head?:boolean}){
+ const panel=useMemo(()=>chairPanel(head?ADDIT_HEAD_ROWS:ADDIT_BACK_ROWS,head?.012:.018,head?.010:.014),[head])
+ const weave=useMemo(()=>chairWeave(head?40:72,head?17:86),[head])
+ useEffect(()=>()=>{panel.fabric.dispose();panel.frame.dispose();weave.dispose()},[panel,weave])
+ return <group>
+  <mesh name={head?'Tela do apoio de cabeça':'Tela mesh do encosto'} geometry={panel.fabric} receiveShadow><meshStandardMaterial color="#343638" alphaMap={weave} alphaTest={.39} alphaToCoverage side={THREE.DoubleSide} roughness={.94}/></mesh>
+  <mesh geometry={panel.frame} castShadow receiveShadow><meshStandardMaterial color="#202123" roughness={.74}/></mesh>
+ </group>
+}
+function AdditChair(){
+ return <group name="Frisokar Addit Presidente">
+ <Cylinder p={[0,.21,0]} top={.026} bottom={.037} h={.26} c="#202123"/><Cylinder p={[0,.36,0]} top={.022} bottom={.022} h={.15} c="#303133"/>
+ {Array.from({length:5},(_,i)=><group key={i} rotation={[0,i*Math.PI*2/5,0]}>
+  <Box p={[0,.099,.151]} s={[.054,.050,.315]} c="#222325" r={.012} rot={[.16,0,0]}/>
+  <Cylinder p={[0,.055,.297]} top={.019} bottom={.019} h={.043} c="#232426"/>
+  {[-.018,.018].map(x=><Cylinder key={x} p={[x,.032,.297]} top={.031} bottom={.031} h={.021} rot={[0,0,Math.PI/2]} c="#131416"/>)}
+ </group>)}
+ <Box p={[0,.416,-.015]} s={[.42,.035,.43]} c="#232426" r={.016}/><Box p={[0,.469,.008]} s={[.50,.093,.48]} c="#212223" r={.043} surface="fabric"/>
+ <Box p={[0,.394,-.02]} s={[.18,.037,.23]} c="#202124" r={.008}/>
+ <Rod a={[.07,.394,.04]} b={[.20,.366,.10]} r={.009}/><Box p={[.208,.364,.10]} s={[.045,.018,.027]} c="#151617" r={.007}/>
+ {/* Independent open mesh backrest, with the distinctive rear Y support. */}
+ <MeshChairPanel/>
+ <Rod a={[0,.43,-.18]} b={[0,.524,-.252]} r={.031} c="#232426"/>
+ <Box p={[0,.639,-.208]} s={[.072,.23,.038]} c="#28292b" r={.013} rot={[.20,0,0]}/>
+ <Rod a={[0,.735,-.201]} b={[-.087,1.058,-.292]} r={.019} c="#262729"/>
+ <Rod a={[0,.735,-.201]} b={[.087,1.058,-.292]} r={.019} c="#262729"/>
+ <Rod a={[-.038,1.070,-.290]} b={[-.038,1.141,-.283]} r={.009} c="#27282a"/>
+ <Rod a={[.038,1.070,-.290]} b={[.038,1.141,-.283]} r={.009} c="#27282a"/>
+ <MeshChairPanel head/>
+ {/* T-shaped height-adjustable armrests and textured arm pads. */}
+ {[-1,1].map(sign=><group key={sign}>
+  <Box p={[sign*.23,.424,-.046]} s={[.091,.025,.15]} c="#232426" r={.008}/>
+  <Rod a={[sign*.258,.444,-.049]} b={[sign*.271,.635,.008]} r={.020} c="#232426"/>
+  <Box p={[sign*.271,.639,.008]} s={[.043,.071,.039]} c="#292a2c" r={.007}/>
+  <Box p={[sign*.271,.686,.031]} s={[.079,.036,.247]} c="#252628" r={.015}/>
+  <Box p={[sign*.287,.627,.011]} s={[.014,.025,.027]} c="#141516" r={.004}/>
+ </group>)}
+ </group>
+}
 export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLightBrightness=45,keyLightTemperature=4500}:{id:ItemId,height:number,doors:boolean,light:number,onHeight?:(x:number)=>void,keyLightOn?:boolean,keyLightBrightness?:number,keyLightTemperature?:number}){
  const scene=useInteractions()
  switch(id){
@@ -452,11 +492,7 @@ export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLig
  <MacBookDock height={height}/>
  <EchoDot height={height}/><Tablet height={height}/><DeskControl height={height} onHeight={onHeight}/><KeyLight height={height} p={[-.20,0,-.295]} on={keyLightOn} brightness={keyLightBrightness} temperature={keyLightTemperature}/><Microphone height={height}/>
  </group>
- case 'chair':return <group><Cylinder p={[0,.24,0]} top={.025} bottom={.035} h={.40} c={metal}/>
- {Array.from({length:5},(_,i)=><group key={i} rotation={[0,i*Math.PI*2/5,0]}><Box p={[0,.075,.17]} s={[.045,.045,.32]} c={metal} r={.01}/><Cylinder p={[0,.04,.30]} top={.035} bottom={.035} h={.038} rot={[0,0,Math.PI/2]} c="#111111"/></group>)}
- <Box p={[0,.46,0]} s={[.49,.10,.47]} c="#212223" r={.06}/>
- <group position={[0,.77,-.20]} rotation={[-.13,0,0]}><Box p={[0,0,0]} s={[.45,.56,.074]} c="#282929" r={.11}/><Box p={[0,.36,-.01]} s={[.29,.15,.09]} c="#222222" r={.045}/></group>
- {[-.27,.27].map(x=><group key={x}><Box p={[x,.59,0]} s={[.035,.22,.035]} c={metal}/><Box p={[x,.70,0]} s={[.068,.04,.28]} c="#242424" r={.016}/></group>)}</group>
+ case 'chair':return <AdditChair/>
  case 'rug':return <Box p={[0,.006,0]} s={[1.3,.012,2.4]} c="#424341" r={.025} surface="rubber"/>
  case 'console':return <group><Box p={[0,.39,0]} s={[2.17,.78,.4]} c={dark}/><Box p={[0,.79,0]} s={[2.17,.02,.4]} c={wood} r={.006}/>
  {Array.from({length:4},(_,i)=><group key={i}><Box p={[-.81375+i*.5425,.41,.203]} s={[.533,.69,.017]} c="#353432" r={.003}/><Box p={[-.81375+i*.5425,.72,.217]} s={[.10,.012,.019]} c={metal}/></group>)}

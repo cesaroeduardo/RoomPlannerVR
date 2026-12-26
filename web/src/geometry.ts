@@ -98,12 +98,12 @@ type WorldPart=Part&{c:number,s:number}
 const part=(x:number,z:number,w:number,d:number,lo:number,hi:number,rotation=0):Part=>({x,z,w,d,lo,hi,rotation})
 const CHAIR_PARTS:Part[]=[
  // Column, seat, arm stems/pads, inclined back and headrest.
- part(0,0,.07,.07,.04,.44),part(0,0,.49,.47,.41,.51),
- part(-.27,0,.035,.035,.48,.70),part(.27,0,.035,.035,.48,.70),
- part(-.27,0,.068,.28,.68,.72),part(.27,0,.068,.28,.68,.72),
- part(0,-.20,.45,.148,.49,1.057),part(0,-.257,.29,.111,1.05,1.205),
+ part(0,0,.074,.074,.04,.44),part(0,.008,.50,.48,.416,.516),
+ part(-.265,-.02,.05,.10,.44,.68),part(.265,-.02,.05,.10,.44,.68),
+ part(-.271,.031,.079,.247,.668,.704),part(.271,.031,.079,.247,.668,.704),
+ part(0,-.207,.49,.10,.50,.67),part(0,-.201,.49,.105,.67,.90),part(0,-.263,.49,.095,.90,1.09),part(0,-.269,.305,.065,1.105,1.232),
  // Five actual radial feet and caster wheels, instead of a solid floor box.
- ...Array.from({length:5},(_,i)=>{const a=i*72*Math.PI/180;return [part(Math.sin(a)*.17,Math.cos(a)*.17,.045,.32,.0525,.0975,i*72),part(Math.sin(a)*.30,Math.cos(a)*.30,.038,.07,.005,.075,i*72)]}).flat()
+ ...Array.from({length:5},(_,i)=>{const a=i*72*Math.PI/180;return [part(Math.sin(a)*.151,Math.cos(a)*.151,.054,.315,.05,.15,i*72),part(Math.sin(a)*.297,Math.cos(a)*.297,.058,.062,.001,.063,i*72)]}).flat()
 ]
 function deskParts(h:number):Part[]{return [
  part(0,0,1.9,.75,h-.048,h),part(0,-.16,1.56,.07,h-.12,h-.04),

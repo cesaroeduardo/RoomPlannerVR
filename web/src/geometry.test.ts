@@ -292,3 +292,21 @@ test('window photograph has calibrated perspective and parallax without sampling
   assert.ok(u>=0&&v>=0&&u+scale<=1&&v+scale<=1)
  }
 })
+
+import {ADDIT_BACK_ROWS,ADDIT_HEAD_ROWS,chairPanel,chairWeave} from './chairMesh.ts'
+test('Addit mesh back and headrest are curved breathable surfaces inside the chair envelope',()=>{
+ for(const [rows,bow,rail] of [[ADDIT_BACK_ROWS,.018,.014],[ADDIT_HEAD_ROWS,.012,.010]] as const){
+  const {frame,fabric}=chairPanel(rows,bow,rail)
+  frame.computeBoundingBox();fabric.computeBoundingBox()
+  assert.ok(frame.boundingBox!.min.x>-.33&&frame.boundingBox!.max.x<.33)
+  assert.ok(frame.boundingBox!.min.z>-.33&&frame.boundingBox!.max.y<1.25)
+  assert.ok(fabric.boundingBox!.max.z-fabric.boundingBox!.min.z>.02)
+  assert.ok(fabric.attributes.uv.count===fabric.attributes.position.count)
+  assert.ok(fabric.index!.count<3000)
+  frame.dispose();fabric.dispose()
+ }
+ const weave=chairWeave(72,86),data=weave.image.data as Uint8Array
+ assert.ok(data.some((n,i)=>i%4===1&&n===0))
+ assert.ok(data.some((n,i)=>i%4===1&&n===255))
+ assert.equal(weave.generateMipmaps,true);weave.dispose()
+})

@@ -92,3 +92,5 @@ Texturas CC0: [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05), Jenelle va
 - Vista externa: a fotografia original fica projetada sobre um plano virtual além da janela. A amostragem muda conforme a posição da câmera (paralaxe horizontal e vertical e escala com a distância), preservando a moldura, o clique na persiana e os tratamentos de dia, fim de tarde e noite. Não há reconstrução 3D dos prédios a partir de uma única foto.
 
 - Iluminação natural revisada: a foto voltada ao norte e o relato do proprietário indicam sol a leste no exterior, com incidência direta rara no escritório. Os três presets simulam claridade difusa pela abertura medida, sem feixe solar artificial, com intensidade e reflexos vinculados à persiana.
+
+- Cadeira: aproximação paramétrica da Frisokar Addit Presidente com encosto de cabeça, tela mesh perfurada no encosto e apoio de cabeça, assento estofado, estrutura traseira em Y, braços em T e base de cinco rodízios. Referência visual: https://www.ftmoveis.com.br/produto/cadeira-addit-presdcom-encosto-frisokar e medidas de referência: https://metromoveis.com.br/produtos/cadeira-addit-1275.htm.
