@@ -7,6 +7,7 @@ RectAreaLightUniformsLib.init()
 import {XR,XROrigin,useXR,createXRStore,useXRControllerLocomotion} from '@react-three/xr'
 import {Box,Furniture} from './Furniture'
 import HingedDoor from './HingedDoor'
+import DoorClickArea from './DoorClickArea'
 import BeforeFurniture from './BeforeFurniture'
 import OfficeDog from './OfficeDog'
 import {SceneInteractions,useInteractions,sceneClick} from './SceneInteractions'
@@ -42,6 +43,12 @@ function Floor({detail=false}:{detail?:boolean}){
  useEffect(()=>()=>texture.dispose(),[texture])
  return <FloorSurface texture={texture} detail={detail}/>
 }
+function CorridorFloor(){
+ const image=useLoader(THREE.TextureLoader,import.meta.env.BASE_URL+'textures/floor-preview.jpg')
+ const map=useMemo(()=>{const t=image.clone();t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3.8/2.4,1.35/2.4);t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t},[image])
+ useEffect(()=>()=>map.dispose(),[map])
+ return <mesh name="Trecho de circulação fora do escritório" position={[1.9,-.003,L+.675]} rotation={[-Math.PI/2,0,0]} receiveShadow><planeGeometry args={[3.8,1.35]}/><meshStandardMaterial map={map} color="#b8b5b1" roughness={.62}/></mesh>
+}
 function Window({height,mode,motion,onToggle,audio}:{height:number,mode:LightMode,motion:RefObject<BlindMotion>,onToggle?:()=>void,audio:RefObject<SpatialAudioGraph|null>}){
  const x=WI.x+WI.width/2,y=WI.bottom+WI.height/2
  const source=useTexture(import.meta.env.BASE_URL+'textures/window-real-panorama.jpg')
@@ -72,6 +79,7 @@ function Door({open,audio}:{open:boolean,audio:RefObject<SpatialAudioGraph|null>
  const scene=useInteractions()
  const x=DO.x,y=DO.height/2, z=L-.012
  return <group>
+ <DoorClickArea control="roomDoor" position={[x+DO.width/2,y,z]} width={DO.width} height={DO.height}/>
  {[DO.x,DO.x+DO.width].map(k=><Box key={k} p={[k,y,L-.01]} s={[.038,DO.height,.12]} c="#785539" surface="wood"/>)}
  <Box p={[DO.x+DO.width/2,DO.height,L-.01]} s={[DO.width+.053,.038,.12]} c="#785539" surface="wood"/>
  <HingedDoor name="room-door-hinge" position={[x,0,z]} angle={open?Math.PI/2:0} seconds={open?.56:.44} onMotion={(velocity,closed)=>audio.current?.mechanical.motion('door',velocity,closed)}><group onClick={sceneClick(scene,'roomDoor')}>
@@ -359,7 +367,7 @@ function World(p:SceneProps){
  {!floorDetailed&&<Suspense fallback={<FloorSurface/>}><Floor/><StagePainted id="floor" onPaint={()=>{if(stage===0){setStage(1);p.onLoadStage('furniture')}}}/></Suspense>}
  {stage>=1&&(before?<Suspense fallback={null}><BeforeFurniture seat={seat} seatActive={p.view==='seat'} light={colors[p.light].warm} height={p.height} onHeight={p.onHeight} keyLightOn={p.keyLightOn} keyLightBrightness={p.keyLightBrightness} keyLightTemperature={p.keyLightTemperature}/>{advancing&&<StagePainted id="before-furniture" onPaint={()=>{p.onFurnitureProgress(1);p.onLoadStage('walls');setStage(2)}}/>}</Suspense>:visibleFurniture.map((i,index)=><Suspense key={i.id} fallback={null}><CutawaySurface show={drawFurniture(i.id)}><Movable id={i.id} p={p} dragging={dragging} setDragging={setDragging} seat={seat}/></CutawaySurface>{advancing&&index===visibleFurniture.length-1&&<StagePainted id={i.id} onPaint={advanceFurniture}/>}</Suspense>))}
  {stage>=2&&<Suspense fallback={null}><Architecture blindMotion={blindMotion} p={{...p,door:p.door||dogInside,view:xr?'first':p.view}} visible={visible} ceiling={showRoof}/><Electrical top={p.view==='top'&&!xr} labels={p.outlets&&!xr} visible={visible}/>{stage===2&&<StagePainted id="walls" onPaint={()=>{p.onLoadStage('detail');setStage(3)}}/>}</Suspense>}
- {stage>=3&&<Suspense fallback={null}><Floor detail/><OfficeDog audio={p.spatialAudio} requested={p.door} sofa={p.palette==='original'?{x:1.90,z:3.00,rotation:0}:p.layout.sofa} desk={before?BEFORE_DESK:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>{!floorDetailed&&<StagePainted id="detail" onPaint={()=>{setFloorDetailed(true);p.onLoadStage('ready');p.onReady(true)}}/>}</Suspense>}
+ {stage>=3&&<Suspense fallback={null}><Floor detail/>{(p.door||dogInside)&&<CorridorFloor/>}<OfficeDog audio={p.spatialAudio} requested={p.door} sofa={p.palette==='original'?{x:1.90,z:3.00,rotation:0}:p.layout.sofa} desk={before?BEFORE_DESK:p.layout.desk} before={p.palette==='original'} onOccupied={onDogOccupied}/>{!floorDetailed&&<StagePainted id="detail" onPaint={()=>{setFloorDetailed(true);p.onLoadStage('ready');p.onReady(true)}}/>}</Suspense>}
  <AdaptivePerformance mobile={p.mobile} mode={p.renderMode} enabled={floorDetailed} xr={!!xr}/><ShadowScheduler signature={raySignature+':'+p.renderMode+':'+p.keyLightBrightness+':'+p.keyLightTemperature+':'+(p.view==='seat')} door={p.door} dogInside={dogInside} mobile={p.mobile} seat={seat} seated={p.view==='seat'} enabled={stage>=3}/>
  {floorDetailed&&p.rayTracing&&!xr&&<RayTraceRig signature={raySignature} windowPower={(p.light==='day'?1.3:p.light==='sunset'?.85:.05)*blindTransmission(p.blindHeight/100,p.blindHeight===0?1.46:0)} ceilingPower={p.controls.ceiling?1.6:0} onStatus={p.onRayStatus}/>}
  {stage>=3&&!xr&&p.dimensions&&<Dimensions top={p.view==='top'}/>}

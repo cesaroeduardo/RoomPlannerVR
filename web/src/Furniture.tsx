@@ -3,6 +3,7 @@ import {RoundedBox,useTexture} from '@react-three/drei'
 import * as THREE from 'three'
 import type {ItemId,Vec} from './geometry'
 import HingedDoor from './HingedDoor'
+import DoorClickArea from './DoorClickArea'
 import {useFrame,type ThreeEvent} from '@react-three/fiber'
 import {useInteractions,sceneClick} from './SceneInteractions'
 import {CABINET_KEYS} from './sceneControls'
@@ -445,7 +446,7 @@ export function Furniture({id,height,doors,light,onHeight,keyLightOn=true,keyLig
  <Plant p={[-.7,.8,0]} size={.2}/><group onClick={sceneClick(scene,'windowLamp')}><Cylinder p={[.75,.815,0]} top={.075} bottom={.075} h={.03} c={metal}/><Sphere p={[.75,.925,0]} s={[.115,.115,.115]} c={scene.state.windowLamp?"#ffe3ad":"#dedbd3"} em={scene.state.windowLamp?light*1.9:0}/></group><pointLight position={[.75,.95,.05]} color="#ffc886" intensity={scene.state.windowLamp?light*4:0} distance={2}/></group>
  case 'cabinet':return <group><Box p={[0,1.25,0]} s={[1.6,2.5,.6]} c="#343332"/>
  <Box p={[0,.08,.29]} s={[1.56,.12,.01]} c="#282725"/>
- {Array.from({length:4},(_,i)=>{const left=i%2===0, hinge=-.8+i*.4+(left?.008:.392), sign=left?1:-1,open=scene.state[CABINET_KEYS[i]];return <HingedDoor key={i} name={'cabinet-door-hinge-'+(i+1)} position={[hinge,1.27,.31]} angle={open?(left?-Math.PI/2:Math.PI/2):0} seconds={open?.48:.40} delay={.045*(open?i:3-i)}><group onClick={sceneClick(scene,CABINET_KEYS[i])}><Box p={[sign*.192,0,0]} s={[.384,2.43,.024]} c="#393836" r={.004}/><Box p={[sign*.34,-.05,.025]} s={[.016,.28,.027]} c="#141414" r={.006}/></group></HingedDoor>})}</group>
+ {Array.from({length:4},(_,i)=>{const left=i%2===0, hinge=-.8+i*.4+(left?.008:.392), sign=left?1:-1,open=scene.state[CABINET_KEYS[i]];return <group key={i}><DoorClickArea control={CABINET_KEYS[i]} position={[-.6+i*.4,1.27,.327]} width={.4} height={2.43}/><HingedDoor name={'cabinet-door-hinge-'+(i+1)} position={[hinge,1.27,.31]} angle={open?(left?-Math.PI/2:Math.PI/2):0} seconds={open?.48:.40} delay={.045*(open?i:3-i)}><group onClick={sceneClick(scene,CABINET_KEYS[i])}><Box p={[sign*.192,0,0]} s={[.384,2.43,.024]} c="#393836" r={.004}/><Box p={[sign*.34,-.05,.025]} s={[.016,.28,.027]} c="#141414" r={.006}/></group></HingedDoor></group>})}</group>
  case 'sofa':return <AnittaSofa/>
  case 'table':return <SideTable/>
  case 'lamp':return <group onClick={sceneClick(scene,'floorLamp')}><Cylinder p={[0,.03,0]} top={.14} bottom={.14} h={.06} c={metal}/><Rod a={[0,.045,0]} b={[0,1.25,0]} r={.015}/><Rod a={[0,1.25,0]} b={[0,1.58,.15]} r={.014}/><Rod a={[0,1.58,.15]} b={[0,1.52,.31]} r={.014}/><Cylinder p={[0,1.45,.31]} top={.065} bottom={.155} h={.14} c={metal}/><Sphere p={[0,1.38,.31]} s={[.071,.028,.071]} c={scene.state.floorLamp?"#ffdeb0":"#dedbd3"} em={scene.state.floorLamp?light*2:0}/><spotLight position={[0,1.37,.31]} angle={.8} penumbra={.8} intensity={scene.state.floorLamp?light*4:0} color="#ffd39b" distance={2.0}/></group>

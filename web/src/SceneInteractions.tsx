@@ -6,5 +6,5 @@ export const SceneInteractions=createContext<Interaction>({state:newSceneStates(
 export function useInteractions(){return useContext(SceneInteractions)}
 export function sceneClick(scene:Interaction,id:SceneControl){
  if(!scene.enabled)return undefined
- return (e:ThreeEvent<MouseEvent>)=>{if(e.delta>5)return;e.stopPropagation();scene.toggle(id)}
+ return (e:ThreeEvent<MouseEvent>)=>{const touch=typeof window!=='undefined'&&window.matchMedia('(any-pointer: coarse)').matches;if(e.delta>(touch?11:5))return;e.stopPropagation();scene.toggle(id)}
 }

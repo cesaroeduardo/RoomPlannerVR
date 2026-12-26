@@ -208,3 +208,13 @@ test('adaptive performance uses observed high refresh rate and bounds resolution
 })
 
 test('maximum quality keeps the highest render resolution despite low FPS',()=>{assert.equal(limits(true,'quality').start,1.5);assert.equal(adjustedDpr(1.5,25,120,0,true,'quality'),1.5)})
+
+import {CORRIDOR_ENTER,CORRIDOR_EXIT} from './dogMotion.ts'
+test('Poco approaches the doorway from the corridor and curves back out before the door can close',()=>{
+ assert.equal(CORRIDOR_ENTER[0].t,DOG_TIME.start)
+ assert.equal(CORRIDOR_EXIT.at(-1)!.t,DOG_TIME.end)
+ assert.ok(CORRIDOR_ENTER[0].p[0]>ROOM.width&&CORRIDOR_ENTER[0].p[2]>ROOM.length)
+ assert.equal(CORRIDOR_ENTER.at(-1)!.p[0],.49)
+ assert.deepEqual(CORRIDOR_ENTER.map(v=>v.p),CORRIDOR_EXIT.map(v=>v.p).reverse())
+ assert.ok(CORRIDOR_EXIT[0].p[2]>ROOM.length&&CORRIDOR_EXIT[1].p[2]>CORRIDOR_EXIT[0].p[2])
+})

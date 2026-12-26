@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type {Pose,Vec} from './geometry'
 import type {SpatialAudioGraph} from './SpatialAudio'
 import {dogFoleyEvents,sniffDip} from './dogFoley'
-import {DOG_TIME as T,JUMP_APPROACH,REST_FRONT_DISTANCE,dogLeap,dogCircle} from './dogMotion'
+import {DOG_TIME as T,JUMP_APPROACH,REST_FRONT_DISTANCE,dogLeap,dogCircle,CORRIDOR_ENTER,CORRIDOR_EXIT} from './dogMotion'
 
 // Poco: muted cream/isabella merle, medium brown-taupe patches, tan points,
 // pale blue-grey eyes, brown-pink nose and soft hanging ears.
@@ -69,9 +69,9 @@ function route(sofa:Pose,before:boolean):Waypoint[]{
  const seat=before?.455:.44,corner=before?-.46:-.58,a=sofa.rotation*Math.PI/180
  const shift=(p:Vec):Vec=>[p[0]+Math.cos(a)*corner,p[1],p[2]-Math.sin(a)*corner]
  const close=shift(front(sofa,JUMP_APPROACH)),on=shift(front(sofa,REST_FRONT_DISTANCE,seat))
- const first:Waypoint[]=[{t:0,p:[.49,0,5.18]},{t:1.5,p:[.49,0,4.42]},{t:3.0,p:before?[.68,0,3.82]:[.94,0,3.57]},{t:4.5,p:before?[.72,0,3.05]:[1.38,0,2.94]}]
+ const first:Waypoint[]=[...CORRIDOR_ENTER.map(v=>({t:v.t,p:[...v.p] as Vec})),{t:1.5,p:[.49,0,4.42]},{t:3.0,p:before?[.68,0,3.82]:[.94,0,3.57]},{t:4.5,p:before?[.72,0,3.05]:[1.38,0,2.94]}]
  if(before)first.push({t:5.3,p:[.74,0,4.02]})
- return [...first,{t:T.prep,p:close},{t:T.takeoff,p:close},{t:T.land,p:on},{t:T.circles,p:on},{t:T.exit,p:on},{t:T.exitLand,p:close},{t:14.7,p:before?[.74,0,4.02]:[1.38,0,2.94]},{t:16.2,p:before?[.68,0,3.82]:[.94,0,3.57]},{t:17.6,p:[.49,0,4.42]},{t:T.end,p:[.49,0,5.18]}]
+ return [...first,{t:T.prep,p:close},{t:T.takeoff,p:close},{t:T.land,p:on},{t:T.circles,p:on},{t:T.exit,p:on},{t:T.exitLand,p:close},{t:14.7,p:before?[.74,0,4.02]:[1.38,0,2.94]},{t:16.2,p:before?[.68,0,3.82]:[.94,0,3.57]},{t:17.6,p:[.49,0,4.42]},...CORRIDOR_EXIT.map(v=>({t:v.t,p:[...v.p] as Vec}))]
 }
 function sample(points:Waypoint[],t:number,sofaRotation:number){
  let i=points.findIndex(v=>v.t>=t);if(i<=0)i=1
@@ -97,7 +97,7 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied,audio}:
   const changed=q.routeKey!==routeKey
   if(changed){q.routeKey=routeKey;q.points=route(sofa,before);if(q.active&&requested&&q.t>=T.land&&q.t<T.exit)q.t=T.hold}
   if(q.active&&requested&&!changed&&q.t===T.hold&&lying.current>.998&&shapeFlex.current>.998)return
-  if(!q.active){previousFoley.current=Number.NaN;g.visible=false;if(!requested){q.delay=.72;return}q.delay-=dt;if(q.delay>0)return;q.active=true;q.t=0;q.dir=1;q.exitPause=0;q.points=route(sofa,before);onOccupied(true)}
+  if(!q.active){previousFoley.current=Number.NaN;g.visible=false;if(!requested){q.delay=.72;return}q.delay-=dt;if(q.delay>0)return;q.active=true;q.t=T.start;q.dir=1;q.exitPause=0;q.points=route(sofa,before);onOccupied(true)}
   if(!requested){
    // Uncurl and lift the head before jumping down, rather than sliding off the sofa.
    if(q.t>=T.land&&q.t<T.exit){q.t=T.exit;q.exitPause=.85;q.dir=1}
@@ -108,13 +108,13 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied,audio}:
   if(q.exitPause>0)q.exitPause=Math.max(0,q.exitPause-dt)
   else if(requested&&q.t<T.exit)q.t=Math.min(T.hold,q.t+dt)
   else q.t+=dt*q.dir*(requested?1:1.7)
-  if(q.t<=0&&q.dir<0||q.t>=T.end){q.active=false;q.delay=.72;g.visible=false;onOccupied(false);return}
+  if(q.t<=T.start&&q.dir<0||q.t>=T.end){q.active=false;q.delay=.72;g.visible=false;onOccupied(false);return}
   const v=sample(q.points,q.t,sofa.rotation),walk=Math.hypot(v.dx,v.dz)>.01||v.circle,resting=v.rest&&requested,prep=v.prep?Math.sin(Math.PI*v.u):0
   const prev=changed?Number.NaN:previousFoley.current;previousFoley.current=q.t
   g.visible=true;g.position.copy(v.p);if(walk&&!v.jump)g.position.y+=Math.abs(Math.sin(q.t*15))*.010;g.rotation.x=THREE.MathUtils.lerp(g.rotation.x,v.jump?-.23*Math.sin(2*Math.PI*v.u):0,Math.min(1,dt*12))
   const approach=q.points.find(w=>w.t===T.takeoff)!.p,landing=q.points.find(w=>w.t===T.land)!.p,baseAngle=Math.atan2(landing[0]-approach[0],landing[2]-approach[2])
   if(v.circle)g.rotation.y=sofa.rotation*Math.PI/180+Math.PI-v.spin
-  else if(walk||v.rest||v.prep){const angle=resting?Math.atan2(desk.x-v.p.x,desk.z-v.p.z)-1.69*lying.current:v.prep?baseAngle+(q.dir<0?Math.PI:0):v.rest?Math.atan2(approach[0]-v.p.x,approach[2]-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<.1||changed)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
+  else if(walk||v.rest||v.prep){const angle=resting?Math.atan2(desk.x-v.p.x,desk.z-v.p.z)-1.69*lying.current:v.prep?baseAngle+(q.dir<0?Math.PI:0):v.rest?Math.atan2(approach[0]-v.p.x,approach[2]-v.p.z):Math.atan2(v.dx*q.dir,v.dz*q.dir),diff=Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y));if(q.t<T.start+.12||changed)g.rotation.y=angle;else g.rotation.y+=diff*Math.min(1,dt*(v.rest?5:12))}
 
   lying.current=THREE.MathUtils.lerp(lying.current,resting?1:0,Math.min(1,dt*6));const lie=lying.current
   shapeFlex.current=THREE.MathUtils.lerp(shapeFlex.current,resting?1:v.circle?-.28:0,Math.min(1,dt*7));const bend=shapeFlex.current
@@ -127,7 +127,7 @@ export default function OfficeDog({requested,sofa,desk,before,onOccupied,audio}:
   const sound=audio.current?.dog
   if(sound){const a=g.rotation.y,x=v.p.x,z=v.p.z
    sound.position([x,v.p.y+.025,z],[x+Math.sin(a)*.36,v.p.y+.22,z+Math.cos(a)*.36])
-   const onFloor=v.p.y<.025&&!v.jump&&!v.circle&&!v.rest,inside=z<=4.96&&z>=0
+   const onFloor=v.p.y<.025&&!v.jump&&!v.circle&&!v.rest,inside=z<=6.15&&z>=0&&x<=3.8&&x>=0
    for(const event of dogFoleyEvents(prev,q.t,onFloor,inside,walk&&!v.prep,requested&&q.dir>0))sound.play(event)
   }
 

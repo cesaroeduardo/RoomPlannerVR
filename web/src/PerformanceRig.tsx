@@ -51,7 +51,7 @@ export function ShadowScheduler({signature,door,dogInside,mobile,seat,seated,ena
   if(!enabled)return
   const now=performance.now(),changed=door!==previousDoor.current;previousDoor.current=door
   // Includes blind settling and cabinet doors; Poco walks and returns independently.
-  const duration=changed?(door?12500:8500):dogInside?1800:1500
+  const duration=changed?(door?16500:10500):dogInside?1800:1500
   until.current=Math.max(until.current,now+duration)
  },[signature,door,dogInside,enabled])
  useFrame(()=>{
